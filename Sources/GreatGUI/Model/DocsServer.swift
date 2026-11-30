@@ -100,6 +100,16 @@ final class DocsServer {
         let parts = path.split(separator: "/")
         guard parts.allSatisfy({ !$0.hasPrefix(".") }) else { return nil }
 
+        if parts.first == "_infra-checks" {
+            guard parts.count == 2, parts[1].wholeMatch(of: #/[0-9a-f]{64}\.json/#) != nil else { return nil }
+            // Receipts survive a site rebuild. Only the public JSON for one observation is readable.
+            let cache = site.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL
+            let receipt = cache.appending(path: "infra-checks").appending(path: String(parts[1]))
+            guard receipt.resolvingSymlinksInPath().standardizedFileURL.path == receipt.path,
+                  (try? receipt.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { return nil }
+            return receipt
+        }
+
         let root = site.resolvingSymlinksInPath().standardizedFileURL
         let file = parts.reduce(root) { $0.appendingPathComponent(String($1)) }
         for candidate in [file, file.appendingPathComponent("index.html")] {

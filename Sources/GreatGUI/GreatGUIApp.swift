@@ -32,6 +32,11 @@ struct GreatGUIApp: App {
                 Button("Check for Updates") { model.checkForUpdate() }.disabled(AppModel.checkoutURL == nil || model.checkingForUpdate)
             }
             CommandMenu("Commands") {
+                Button("Codex Helper") {
+                    model.destination = .terminal
+                    model.scratch.openHelper()
+                }.disabled(model.scratch.helper != nil)
+                Button("New Project") { model.destination = .newProject }.keyboardShortcut("n", modifiers: [.command, .shift])
                 Button("New Command…") { model.openNewCommand() }.keyboardShortcut("n")
                 Button("Edit Command…") { model.editSelected() }.keyboardShortcut("e").disabled(model.selectedCommand == nil)
                 Button("Delete Command…") { model.deleteSelected() }.keyboardShortcut(.delete, modifiers: .command).disabled(model.selectedCommand == nil)

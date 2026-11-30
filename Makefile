@@ -1,4 +1,4 @@
-.PHONY: help build test check tokens app run snapshot identity sign-identity install uninstall update mirror skills clean
+.PHONY: help build test check tokens app run snapshot identity sign-identity install uninstall update update-dependencies mirror skills clean
 
 help:              ## this list
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*##' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -11,6 +11,8 @@ test:              ## the tests
 
 check: test        ## tests, Tokens.swift agrees with canon's terminal design tokens, and the tools-only build
 	python3 scripts/test_update.py
+	python3 scripts/test_update_dependencies.py
+	python3 scripts/test_refresh_vercel_infra.py
 	python3 scripts/gen_tokens.py --check
 	DEVELOPER_DIR=/Library/Developer/CommandLineTools swift build --scratch-path .build-clt
 
@@ -34,6 +36,9 @@ install: sign-identity app skills ## a signing identity for this Mac, then build
 
 update:            ## pull this checkout, rebuild and relink (install), and reopen the app if it was running
 	scripts/update.sh
+
+update-dependencies: ## update Swift packages, ds-next, ds-code and the Docs renderer, then rebuild the app
+	python3 scripts/update_dependencies.py
 
 mirror:            ## copy this checkout to a second git host (TO=ADDRESS the first time), for teammates to install from
 	@scripts/mirror.sh $(TO)

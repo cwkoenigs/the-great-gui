@@ -49,7 +49,7 @@ struct ModernWindow: View {
     }
 
     private var updateOpen: Binding<Bool> {
-        Binding(get: { model.updateOpen }, set: { if !$0 { model.closeUpdate() } })
+        Binding(get: { model.updateAction == .app }, set: { if !$0 { model.closeUpdate() } })
     }
 
     private var toolRunOpen: Binding<Bool> {
@@ -97,7 +97,11 @@ private struct Sidebar: View {
                 row(.scheduled, "Scheduled", "calendar.badge.clock", model.scheduled.count, palette)
                 if model.teamStatus.joined { row(.team, "Team", "person.2", model.teamCommandCount, palette) }
                 row(.tools, "Tools", "shippingbox", model.toolsAttention, palette, attention: model.toolsAttention > 0)
+                row(.newProject, "New Project", "folder.badge.plus", 0, palette)
+                row(.scaffolds, "Scaffolds", "folder.badge.gearshape", 0, palette)
+                row(.repositories, "Repositories", "books.vertical", model.repositories.curationWatch.pendingCount, palette)
                 row(.docs, "Docs", "book", 0, palette)
+                row(.terminal, "Terminal", "terminal", 0, palette)
                 row(.secrets, "Secrets", "key", 0, palette)
                 row(.history, "History", "clock", model.history.count, palette)
             }
@@ -109,7 +113,7 @@ private struct Sidebar: View {
             model.helpOpen = false
             if d == .secrets { model.refreshSecrets() }
             if d == .tools { model.refreshTools() }
-            if d != .secrets, d != .tools, d != .docs, d != .history { model.clampSelection() }
+            if d != .secrets, d != .tools, d != .docs, d != .repositories, d != .scaffolds, d != .newProject, d != .history { model.clampSelection() }
         }
     }
 
@@ -119,7 +123,7 @@ private struct Sidebar: View {
     }
 
     private func row(_ destination: AppModel.Destination, _ title: String, _ symbol: String, _ count: Int, _ palette: Palette, attention: Bool = false) -> some View {
-        let on = model.destination == destination
+        let on = model.destination == destination || (destination == .terminal && model.destination == .recordCommands)
         return Button { model.destination = destination } label: {
             HStack(spacing: 9) {
                 Image(systemName: symbol).frame(width: 18).foregroundStyle(on ? palette.accent : palette.muted)
@@ -204,7 +208,12 @@ private struct MainColumn: View {
             switch model.destination {
             case .secrets: SecretsScreen()
             case .tools: ToolsScreen()
+            case .newProject: ProjectGuideScreen()
+            case .scaffolds: ScaffoldScreen()
+            case .repositories: RepositoryScreen()
             case .docs: DocsScreen()
+            case .terminal: TerminalScreen()
+            case .recordCommands: CommandRecorderScreen()
             case .history: HistoryScreen()
             default:
                 HStack(spacing: 0) {
@@ -233,7 +242,12 @@ private struct MainColumn: View {
         case .scheduled: "Scheduled"
         case .team: "Team"
         case .tools: "Tools"
+        case .newProject: "New Project"
+        case .scaffolds: "Scaffolds"
+        case .repositories: "Repositories"
         case .docs: "Docs"
+        case .terminal: "Terminal"
+        case .recordCommands: "Record Commands"
         case .secrets: "Secrets"
         case .history: "History"
         case .all: "Commands"

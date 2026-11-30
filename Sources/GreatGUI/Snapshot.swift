@@ -69,6 +69,29 @@ enum Snapshot {
         tools.toolsCheckedAt = Date().addingTimeInterval(-3 * 3600)
         out.append(Screen(name: "tools", model: tools))
 
+        let scaffolds = try model()
+        scaffolds.destination = .scaffolds
+        let preview = scaffolds.scaffoldPreview
+        preview.setCatalog(.init(scaffolds: [.init(id: "python-cli", version: 1, hash: "example", title: "Python command-line tool")],
+                                 questions: [.init(key: "name", label: "Name", example: "sample-project", default: nil),
+                                             .init(key: "purpose", label: "Purpose", example: "Summarize reports", default: nil),
+                                             .init(key: "owner", label: "Owner", example: "Example team", default: nil)]))
+        if let input = preview.request {
+            let cli = ScaffoldPreview.File(path: "src/sample_project/cli.py",
+                                           content: "import typer\n\napp = typer.Typer(help=\"Summarize reports\")\n",
+                                           base: "cli-output", editable: true, removable: true,
+                                           template: .init(path: "src/__package__/cli.py", base: "cli-source",
+                                                           content: "import typer\n\napp = typer.Typer(help={{purpose_json}})\n"))
+            preview.setFiles([.init(path: "README.md", content: "# sample-project\n\nSummarize reports\n",
+                                    base: "readme-output", editable: true, removable: true),
+                              cli,
+                              .init(path: "tests/test_cli.py", content: "from sample_project import cli\n", base: "test-output",
+                                    editable: true, removable: true, template: .init(path: "tests/test_cli.py", base: "test-source",
+                                                                   content: "from {{package}} import cli\n"))], for: input, fileOperations: true, fileMoves: true)
+            preview.selectedPath = cli.path
+        }
+        out.append(Screen(name: "scaffolds", model: scaffolds))
+
         let secrets = try model()
         secrets.destination = .secrets
         secrets.stage(secretRows: [
@@ -92,7 +115,7 @@ enum Snapshot {
 
     /// A model over the example registry (or the text given), three listed tools, a short made-up history, and
     /// a Keychain service nothing is stored under. It watches nothing and looks at nothing.
-    private static func model(registry text: String? = nil) throws -> AppModel {
+    static func model(registry text: String? = nil, preferences: UserDefaults = .standard) throws -> AppModel {
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("the-great-gui-snapshot-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
         let registry = tmp.appendingPathComponent("commands.toml")
@@ -127,7 +150,8 @@ enum Snapshot {
             ])
         }
         return AppModel(registryURL: registry, teamURL: tmp.appendingPathComponent("team/commands.toml"), store: store,
-                        secrets: SecretStore(service: "com.cwkoenigs.the-great-gui.snapshot"), scheduler: inertScheduler(in: tmp), watch: false)
+                        secrets: SecretStore(service: "com.cwkoenigs.the-great-gui.snapshot"), scheduler: inertScheduler(in: tmp), watch: false, preferences: preferences,
+                        docsCache: tmp.appendingPathComponent("docs-cache"))
     }
 
     /// A model reconciles schedules on load. Snapshots keep agent files and simulated launchd

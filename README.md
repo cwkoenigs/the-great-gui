@@ -111,9 +111,28 @@ change the same lines incompatibly, or a different untracked file occupies an in
 Update stops before the build. Your registry updates separately:
 `git pull` in `~/.great-gui`, and the window reloads when the file changes.
 
+**Settings → Updates → Update Dependencies & Rebuild…** updates the two companion
+checkouts, installs ds-next and ds-code from their lockfiles, builds the Docs renderer,
+updates Swift packages within the constraints in `Package.swift`, and rebuilds Great GUI.
+The terminal shows each step. A successful build reopens the app and the Docs reader
+regenerates its site on the next visit. The same build target is `make update-dependencies`.
+
+You can paste a local checkout path or an HTTPS or SSH Git URL for each dependency.
+Blank sources use the linked tools on PATH and the renderer supplied by ds-next.
+The renderer field accepts a Docusaurus project or a ds-next checkout. A successful
+update saves the selection on this Mac. Git follows the current tracking branch.
+An unpublished branch can be rebuilt when it includes the remote default branch.
+If a step fails, the terminal shows where it stopped. Correct the problem and retry.
+
+**Repositories → Register Repository…** also accepts a pasted path or Git URL.
+Choose **Continue** to review the checkout folder, registry name and project before
+registering. Great GUI keeps URL clones under `~/Library/Application Support/the-great-gui/Internal Apps/`
+and reuses them on subsequent visits. Folder paths use your existing working copy.
+Private URLs use your configured Git credentials or SSH key.
+
 ## The window
 
-A sidebar of groups and the library (Scheduled, Team once joined, Tools, Secrets, History). Beside it,
+A sidebar of groups and the library (Scheduled, Team once joined, Tools, Terminal, Secrets, History). Beside it,
 either the commands with the selected one's detail, or one full-width screen. The detail has the name
 with Run (⌘↩), Stop (⌘.) and Edit (⌘E) beside it, the run line, a field per parameter, and tabs between
 the output, the embedded terminal, that command's history and, when it is scheduled, its log. A row in
@@ -129,12 +148,102 @@ starts in: rounded and steel. Paper and Ink is square, ink and teal, with Georgi
 labels. The dog and the cat sit at the foot of the sidebar in both, and open About. The system keeps the
 window frame, the sidebar's material and the search field. How it came about: `docs/modern-look.md`.
 
+### Terminal
+
+Open **Terminal** in the sidebar and type directly at your shell prompt. It starts in your home
+folder. Change to a project and run `codex`, or use other interactive programs as usual.
+Switching screens keeps your working directory, running program, and scrollback. Type `exit` to
+end the shell. **New Shell** starts another session.
+
+Choose **Codex Helper** here or in the **Commands** menu to ask Codex to manage Great GUI.
+For example, ask “Update the Codex CLI.” The helper uses your installed `codex` and its existing
+sign-in. Its editable instructions live in
+`~/Library/Application Support/com.cwkoenigs.the-great-gui/Helper/AGENTS.md`.
+
+Choose **Record Commands** to start a separate shell for collecting steps. Enter each command in
+the recorder's field and press Return. Uncheck the steps you want to omit and click **Save as Command**.
+The editor opens with the selected steps in their original order and the session's starting directory. Review the script, give it a
+name, and click **Add**. If a step needs a terminal when replayed, enable **Needs a terminal**.
+
+The recorder saves only the command lines you select. Your login shell uses its own history
+settings. Use Keychain references for credentials in saved commands. Leaving the recorder ends its shell.
+The step list stays available until **New Session** or until Great GUI quits.
+
+To reuse an existing Snowflake CLI connection, enter its profile name in **Settings → Connections**.
+New terminal and recording sessions pass that name to Snowflake CLI. To use it in a saved command,
+choose **Use Snowflake Profile** in the command editor. This saves the profile name with the command.
+Snowflake CLI still reads its existing local configuration and handles authentication.
+
 ## Use
 
-### Browse canon and team skills
+### Guided New Project
 
-Choose **Docs → Open Canon** to read the local knowledge base inside Great GUI. On the first
-open, Great GUI runs `ds-next docs` using your configured canon and team skills. **Refresh**
+Choose **Library → New Project** or press **⇧⌘N**. The embedded terminal starts the
+`ds-next project-guide` picker. Choose a scaffold with the arrows, press Return, and fill in
+the project details. Return opens a file tree beside the terminal. Click a file or use
+**Preview files** from the keyboard. **Edit answers** takes you back to the filled form.
+Select a file beside the terminal to edit its contents. If you change answers after applying
+file edits, the guide lets you keep the current preview or start a fresh one.
+
+Choose **Create project**, review the parent folder and press Return to create the repository.
+Escape at the folder prompt goes back to review. The guide starts in your Developer folder
+when available. You can leave the screen and return to the same terminal session.
+
+### Preview and create a project
+
+Open **Library → Scaffolds** and choose a scaffold. The example project details give you a
+first preview. Change the name, purpose or owner to see the files for your own project, then
+select a file to read its contents. **Refresh** reloads the catalog from your configured canon.
+
+Select a file in either viewer to see its editing options.
+
+- **Edit project file…** opens the rendered file with your answers filled in. Choose
+  **Apply to this project** to update the preview. Creating the project includes the edit in
+  its first Git commit.
+- **Edit scaffold template…** opens the source for a starter file, such as the Python CLI’s
+  `src/<package>/cli.py`. Keep placeholders such as `{{package}}` for values that each new
+  project supplies. **Save scaffold template** updates the template, its version and the
+  index in your local canon checkout. Future projects use it immediately. Sharing that change
+  with teammates goes through your usual canon review and publish workflow.
+
+Files generated directly by ds-next, including `README.md`, offer project editing.
+ds-next maintains the manifest and interview records.
+
+Use **Add File…** above the tree to create a text file, or select a file and choose
+**Remove File…**. Choose **This project** to change the files that will go into its first
+commit. Choose **Reusable scaffold** to update the starter files in your local canon.
+For a project file, enter its relative path, such as `docs/notes.md`. A reusable Python
+template can use `src/__package__/helpers.py` so each project gets its own package path.
+Review the path and scope in the sheet before confirming removal.
+
+Select a file and click **Rename or Move…** to change its relative path. For example, changing
+`docs/usage.md` to `guides/getting-started.md` moves and renames the file in one step. Choose
+**This project** for a one-off change or **Reusable scaffold** to move the underlying template.
+A move carries the file’s contents with it. If another file refers to the old path, edit that
+reference in the preview too.
+
+When the preview is ready, click **Create Project…**, choose the parent folder and click
+**Create Project** in the picker. Great GUI passes the previewed scaffold and answers to
+`ds-next`, which creates a new folder with the project name and makes the first Git commit.
+Use **Show in Finder** to find the new repository. An existing destination is left intact.
+
+The native preview keeps project edits in memory. The guided terminal uses a private
+temporary folder to pass edits to ds-next for the current session. File editing requires
+a local ds-next with `new --json --save-template` support.
+
+### Read the knowledge base
+
+Choose **Library → Docs**. Under **Repositories** in the reader, select a registered repo to
+read its Markdown, captures and connections. In a narrow window, the menu opens the
+sidebar and **On this page** lists the article’s headings. Use the breadcrumbs above
+the article to return to its repository or the full repository list.
+While Docs or a repository’s Docs tab is open,
+Great GUI checks the registered checkouts about every six seconds. Saving a Markdown file,
+adding one in a nested folder, renaming it or deleting it triggers a background rebuild.
+The reader reloads the current page when the build finishes. Uncommitted files are included.
+Opening Docs also picks up changes made while it was closed. Search (⌘K) includes these
+pages alongside standards and team skills. While reading a repo page, use the **Repositories** toolbar menu
+to capture a finding, record a decision or flush drafts for that checkout. **Refresh**
 rebuilds the site from the current checkouts and reloads the open page. Great GUI keeps the
 last successful build at the same local address until the app quits. Use **Open in Browser**
 to read it in a separate browser tab.
@@ -146,14 +255,95 @@ With **ds-next** selected in Settings, the reader and **Open in Browser** use th
 palette in light and dark modes. **Paper and Ink** uses the original docs stylesheet. Reload an open
 browser tab to pick up a palette change.
 
-### Ask about canon
+### Browse a repository
+
+Open **Library → Repositories → Register Repository…**, paste a folder path or Git URL,
+or use **Choose Folder…**. Continue and confirm the registry name and group/project. Great GUI reads the project path from the
+Git origin when available. Registration creates a local entry in the configured canon checkout
+under `repos/`. You can share that entry through your usual canon review process. Great GUI
+remembers the checkout folder on this Mac.
+
+**Resume Project** opens the selected repository’s Docs overview at its handoff. It shows what was last verified, the deployment check for the chosen environment, and the next step from `docs/HANDOFF.md`. Repositories remembers your last selection. See [the handoff format](docs/repository-infrastructure.md#resume-project).
+
+Select the repository, open **Docs**, and click a Markdown file to read it in the same
+Docusaurus reader as Library → Docs. Filter by any part of the file’s relative path.
+The list includes Markdown at any folder depth and skips hidden folders, dependencies,
+and build output. **Back to Files** returns to your filtered list.
+
+For a deployed app or service, add a Markdown page such as `docs/infra/development.md`
+in its checkout. **Infra Details** opens the page from the repository picker or from
+the repository overview in Docs. With several environments, choose one from the
+picker’s menu or click its named button on the overview. These pages
+also work with Docs search and Ask Docs. See [the environment page example](docs/repository-infrastructure.md).
+
+When registering a Vercel checkout, leave **Review Vercel Infra Details setup**
+selected to see the hostname and environment page. **Enable Infra Details** checks
+the live deployment and schedules a check every five minutes on this Mac. For an
+existing repository, open **Curate this project → More → Set Up Vercel Infra Details**.
+
+**Captures** lists local drafts, flushed copies, and matching records in the configured knowledge checkout. **Connections**
+shows what the repository uses and who uses it, with manifest declarations and tracked
+file references. Select a peer to follow a connection. **Refresh** rereads the checkouts.
+Repositories without a ds manifest can register and display their docs immediately.
+
+Choose **Terminal** in the repository tabs to open a login shell at its registered checkout.
+Type `codex` to start working there. Each checkout keeps its shell and scrollback while you
+switch repositories or read docs. After `exit`, **New Shell** starts at the checkout root again.
+
+Choose **Capture**, **Record Decision**, or **Flush Drafts** beneath the selected repository.
+The embedded ds-next terminal runs the team skill in that checkout. Type what you learned or
+decided and press Return. Flush Drafts lists the local drafts first. Press Return to start the
+team’s review and follow the prompts to open a pull or merge request. **More** includes changelog
+entries and proposed shared guidance. End the session to refresh the repo’s docs or captures.
+
+Turn on **Watch this project** in **Curate this project** for reminders on this Mac. While Great GUI
+is running it checks the checkout’s current Git commit and local draft count every 30 seconds,
+including while you use other screens. **Repositories** in the sidebar counts projects needing
+review. In the picker, choose a project marked **Review**. Capture what you learned, record the
+reason for a decision, or choose **Mark reviewed** to acknowledge the commit. The draft reminder
+clears as drafts leave the queue. Watching resumes when you reopen Great GUI. You start each
+curation session and decide when to share a draft. Double-click `scripts/curation-watch-demo.command`
+to see both reminders in a disposable project.
+
+Double-click `scripts/repository-demo.command` to try the workflow with two disposable repositories.
+
+### Ask about a page
 
 Choose **Codex** or **Cortex** in the chat below the Docs reader. Drag the divider to resize
-the panes. Ask about canon, a team skill, or the page above. `ds-next` searches the local
-checkouts and sends your question, an excerpt from the current page, and relevant matches
-to the selected provider. Citation buttons open those pages above the chat. Follow-ups stay
+the panes. Ask about a repository, a capture, a standard, a skill or the page above. `ds-next` searches the local
+knowledge base and sends your question, an excerpt from the current page, and relevant matches
+to the selected provider. If those excerpts leave a gap, the provider can request up to two
+more searches across the full text of the indexed repository docs. Citation buttons open the
+source in the reader and jump to the matching section when available. Follow-ups stay
 in the current app session and only go to the provider that answered them. Use a signed-in
 CLI for that provider and a `ds-next` build that includes `ask-canon`.
+
+From Docs home, ask “What calls `buildReport` in reports?” or ask about a function on the
+current repository page. Codex and Cortex can request a direct caller lookup through the
+installed `ds-code` for TypeScript, JavaScript and Python. Click a file-and-line citation to
+open the definition or call site in VS Code in the registered checkout.
+
+You can also describe a behavior, such as “Where does reports decide whether a report is
+ready to publish?” Ask Docs searches local source files, sends matching excerpts to the
+selected provider and links the implementation line. Once it finds a function, ask “What calls that?”
+in the same chat to open its call sites. When one function calls it, ask “What calls that?” again to move up another level.
+If several functions call it, name the one you want to follow.
+
+### Recently Asked
+
+Open **Docs → Recently Asked** to revisit short answers and their source sections. After a cited
+answer, the same provider reviews the question, answer and cited excerpts for reusable knowledge.
+It can update an earlier question on the same topic and suggest a follow-up. **Use in chat**
+places the suggestion in the composer for editing. **Dismiss** hides it. Entries stay on this
+Mac across **New Chat**, Docs refreshes and app restarts. Each provider reviews its own questions.
+
+When a durable answer fills a gap, the reviewer can suggest adding it to the cited repo.
+Select **Review addition** to see the checkout, branch, destination and complete Markdown.
+**Approve & save** creates the FAQ page under `docs/faq/` in that checkout and refreshes Docs.
+The file is ready for your usual Git review. **Dismiss proposal** keeps the answer in Recently Asked.
+Older entries with a repository document citation have a **Check for a docs suggestion** action.
+
+Double-click `scripts/recent-questions-demo.command` for a replay with a disposable library.
 
 ### Reuse CLI and API credentials
 
@@ -320,6 +510,7 @@ An agent (Claude Code, Codex, Hermes, Cortex Code) uses a secret by name and nev
 
 ```sh
 great-gui secrets                                  # the names stored, and who uses them. Never a value
+credential-producer | great-gui secret add NAME --stdin  # store a new value directly from a pipe
 great-gui exec --env DATABASE_URL=keychain:db-prod-url -- 'psql "$DATABASE_URL" -c "select 1"'
 great-gui exec --env-file keychain:my-project-env --cwd ~/Developer/my-project -- uv run report.py
 ```

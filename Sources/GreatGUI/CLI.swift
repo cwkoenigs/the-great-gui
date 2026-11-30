@@ -121,6 +121,7 @@ enum CLI {
       great-gui schedule [sync]      the scheduled commands and their launchd agents · sync makes the agents match the file
       great-gui pause NAME · resume NAME
       great-gui secrets [--json]     the names of the secrets and files in the Keychain, and who uses them. Never a value
+      great-gui secret add NAME --stdin [--json]   store a new secret from a pipe, without printing it
       great-gui exec [--env KEY=keychain:NAME]… [--env-file keychain:NAME] [--cwd DIR] -- COMMAND…
                                      run one command with secrets in its environment; their values are masked in the output
       great-gui file                 the credential files kept whole in the Keychain, and how each compares with its path
@@ -438,6 +439,8 @@ enum CLI {
     /// The names an agent may refer to, and whether each is there. No flag makes this print a value.
     static func secrets(_ args: [String]) -> Int32 {
         if args.contains("-h") || args.contains("--help") { print(help); return 0 }
+        let options = args.filter { $0 != "--json" }
+        if options.first == "add" { return addSecret(Array(options.dropFirst())) }
         if let extra = args.first(where: { $0 != "--json" && $0 != "list" }) {
             fail("unknown argument \(extra)", fix: "great-gui secrets [--json] lists names; values are added in the window (⌘K) and never printed")
             return 2
@@ -470,6 +473,36 @@ enum CLI {
         for f in reg?.files ?? [] { line(f.name, "file") }
         print("  use one: great-gui exec --env KEY=keychain:NAME -- COMMAND   ·   a whole .env: --env-file keychain:NAME")
         return 0
+    }
+
+    private static func addSecret(_ args: [String]) -> Int32 {
+        let usage = "great-gui secret add NAME --stdin"
+        guard args.count == 2, args[1] == "--stdin", SecretStore.isValidName(args[0]) else {
+            fail("a valid name and --stdin are required", fix: usage)
+            return 2
+        }
+        guard isatty(STDIN_FILENO) == 0 else {
+            fail("this command requires piped input", fix: "pipe the credential from its producer, or use Add secret in the window")
+            return 2
+        }
+        let name = args[0]
+        do {
+            let data = try FileHandle.standardInput.readToEnd() ?? Data()
+            guard !data.isEmpty, !data.contains(0), String(data: data, encoding: .utf8) != nil else {
+                fail("expected a nonempty text credential on stdin", fix: usage)
+                return 2
+            }
+            guard try SecretStore().addData(name, data) else {
+                fail("a Keychain item already uses that name", fix: "choose a new name or replace the existing item in the window")
+                return 2
+            }
+            if json { emit(["ok": true, "name": name, "stored": true]) }
+            else { print("✓ \(name) stored in Keychain") }
+            return 0
+        } catch {
+            fail("could not store the secret: \(error)")
+            return 1
+        }
     }
 
     /// One command, not in the registry, run with secrets in its environment. The caller names the secrets and

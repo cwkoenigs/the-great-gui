@@ -3,7 +3,9 @@ import TerminalDesign
 
 struct DocsChatPane: View {
     let palette: Palette
+    @Environment(AppModel.self) private var model
     let docs: DocsLibrary
+    @FocusState private var questionFocused: Bool
 
     var body: some View {
         @Bindable var chat = docs.chat
@@ -15,7 +17,7 @@ struct DocsChatPane: View {
                 .pickerStyle(.menu)
                 .fixedSize()
                 .disabled(chat.asking)
-                if docs.currentSource != nil {
+                if docs.section == .reader && docs.currentSource != nil {
                     Text("Using the page above")
                         .foregroundStyle(palette.muted)
                 }
@@ -29,7 +31,7 @@ struct DocsChatPane: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
                         if chat.messages.isEmpty {
-                            Text("Ask about canon standards or team skills. Your question and relevant excerpts go to the selected provider.")
+                            Text("Ask about docs, captures, standards, or skills. Describe a behavior to find its code, or name a function to find its callers. The selected provider receives your question and matching docs or code excerpts.")
                                 .foregroundStyle(palette.muted)
                         }
                         ForEach(chat.messages) { message in
@@ -41,7 +43,12 @@ struct DocsChatPane: View {
                                     .textSelection(.enabled)
                                     .environment(\.openURL, OpenURLAction { _ in .discarded })
                                 ForEach(message.sources) { source in
-                                    Button(source.title) { docs.openSource(source.path) }.rowAction(palette)
+                                    Button(source.title) {
+                                        Task { await docs.openCitation(source, repositories: model.repositories) }
+                                    }.rowAction(palette)
+                                }
+                                if message.saved {
+                                    Button("Saved to Recently Asked") { docs.section = .recent }.rowAction(palette)
                                 }
                             }
                         }
@@ -61,11 +68,17 @@ struct DocsChatPane: View {
                 .onChange(of: chat.asking) { scroll.scrollTo("chat-end", anchor: .bottom) }
             }
             HStack {
-                TextField("Ask about canon…", text: $chat.draft)
+                TextField("Ask about these docs…", text: $chat.draft)
                     .textFieldStyle(.plain)
+                    .focused($questionFocused)
+                    .onChange(of: docs.questionFocusRequested, initial: true) {
+                        guard docs.questionFocusRequested else { return }
+                        questionFocused = true
+                        docs.questionFocusRequested = false
+                    }
                     .fieldBox(palette)
-                    .onSubmit { chat.submit(currentSource: docs.currentSource) }
-                Button("Send") { chat.submit(currentSource: docs.currentSource) }
+                    .onSubmit { chat.submit(currentSource: docs.section == .reader ? docs.currentSource : nil) }
+                Button("Send") { chat.submit(currentSource: docs.section == .reader ? docs.currentSource : nil) }
                     .primaryButton(palette)
                     .disabled(chat.asking || chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }

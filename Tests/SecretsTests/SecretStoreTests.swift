@@ -32,6 +32,12 @@ final class SecretStoreTests: XCTestCase {
         XCTAssertFalse(SecretStore.isValidName("-leading"))
     }
 
+    func testAddKeepsExistingSecret() throws {
+        XCTAssertTrue(try store.addData(secretName, Data("first".utf8)))
+        XCTAssertFalse(try store.addData(secretName, Data("replacement".utf8)))
+        XCTAssertEqual(try store.get(secretName), "first")
+    }
+
     func testFailuresDescribeThemselves() {
         XCTAssertEqual(SecretStore.Failure.notFound("x").description, "the secret x is not in the Keychain")
         XCTAssertTrue(SecretStore.Failure.denied("x").description.contains("did not let"))

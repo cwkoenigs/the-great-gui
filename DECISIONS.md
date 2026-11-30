@@ -803,6 +803,40 @@ Local decisions for the-great-gui, newest last. Format as in ds-next.
   a work product or a file on a work machine goes into this repository, a commit message included.
 - **Validation:** `make check`. No file and no commit in the public repository carries the old name.
 
+## local-042: Save scratch terminal steps as a runnable command
+
+- **Status:** Accepted
+- **Date:** 2026-11-21
+- **Context:** A person trying a sequence of shell commands wants to save the useful steps as one
+  runnable Great GUI command. The first validation target is the local Mac build.
+- **Options considered:** Explicit command submission through a scratch session, terminal transcript
+  capture, and a script-only editor. Explicit submission gives the app a reliable record of which
+  text the person intended to run while allowing a working directory to persist between steps.
+- **Decision:** Add a Scratch Terminal with a command input and an embedded terminal.
+  Track submitted commands in memory for the session. Let the person select steps in their
+  original order and preview them in the existing command editor with the starting directory filled
+  in. Save through `RegistryWriter`. Direct terminal input and output stay outside capture.
+  Credentials for saved runs use the editor's existing Keychain references.
+  The Terminal button opens a separate interactive login shell. Settings can remember a Snowflake
+  CLI profile name for the current registry. New scratch shells receive that name, and the editor
+  can attach it explicitly to a saved command. Snowflake CLI continues to own the connection
+  configuration and credentials.
+- **Consequences:** Commands can build on earlier steps such as `cd`. If a selected step depends on
+  an earlier one, the person can include that step in the preview. The editor exposes the existing
+  terminal setting so a saved sequence can also be run headlessly when it needs no prompts.
+- **Validation:** The regression test uses a temporary registry and checks directory carryover,
+  selection order, prompt reply handling, cancellation, and replay in a fresh shell.
+  In the isolated app, `cd /tmp` and `pwd -P` were saved with the intervening echo step excluded.
+  Replay returned `/private/tmp` and exited 0. `make check` passed.
+
+| Phase | State | Exit criteria |
+| --- | --- | --- |
+| Discovery | Complete | The existing terminal, command editor, and registry writer provide the starting points. |
+| Scope review | Complete | The approved workflow saves selected steps as a runnable command. |
+| Implementation | Complete | The scratch session and editor handoff are covered by the regression test. |
+| Local verification | Complete | The isolated app saved and reran the selected steps. |
+| Cleanup | Complete | The README describes the workflow. The isolated test window remains available for a trial. |
+
 ## local-043: Set up reusable credentials once
 
 - **Status:** Accepted
@@ -902,3 +936,191 @@ Local decisions for the-great-gui, newest last. Format as in ds-next.
   untracked collision still stops the update. One demo menu run advanced from `eed36b2` to
   `c62c6b0`, rebuilt and reopened the app. Both documents matched their expected merged contents,
   and the other eleven locally edited files retained their contents and permissions.
+
+## local-049: Preview scaffold files before creating a project
+
+- **Status:** Accepted
+- **Date:** 2026-11-24
+- **Context:** A person choosing a project scaffold wants to inspect the generated files with their own answers before building the repository.
+- **Decision:** The Scaffolds screen loads the accepted catalog and its questions from ds-next. It sends the selected scaffold identity and answers to `ds-next new --json --preview` and displays the returned paths and text. The create operation and the preview share the ds-next renderer.
+- **Consequences:** Preview works without choosing a destination. Editing an answer or choosing another scaffold hides the preceding result immediately. A Mac needs the preview-capable ds-next installed.
+- **Validation:** The model tests cover stale previews and file selection. The ds-next contract test compares a preview with the files written by a real create.
+
+## local-050: Create a project from its current scaffold preview
+
+- **Status:** Accepted
+- **Date:** 2026-11-24
+- **Context:** A person has inspected a scaffold and wants to build the project using the same answers.
+- **Decision:** Enable **Create Project…** after a successful preview. The person chooses a parent directory in the native folder picker. Send the previewed scaffold ID, version, hash and answers to the existing ds-next JSON create operation. Only ds-next writes the repository.
+- **Consequences:** The destination is a new folder under the chosen parent. The screen reports the initial commit on success and surfaces ds-next’s recovery message when creation stops partway. An interrupted or inconsistent reply asks the person to inspect the intended destination.
+- **Validation:** The integration test creates a repository from a preview, compares each previewed file with its contents on disk and checks that another create preserves a local edit.
+
+## local-051: Open a guided project terminal from the sidebar
+
+- **Status:** Accepted
+- **Date:** 2026-11-25
+- **Context:** A person starting a project wants the keyboard-driven ds-next experience and the native preview together, directly from the window.
+- **Decision:** New Project opens the local ds-next project guide in an embedded terminal. The guide uses the existing canon widgets and scaffold contract. Submitting answers renders the preview. Only confirming a parent folder from Create project writes the repository.
+- **Consequences:** A terminal session survives navigation. Its display messages carry rendered files or a file selection to the native viewer. The terminal owns edits, cancellation and creation.
+- **Validation:** An integration test drives the installed ds-next through SwiftTerm, checks file selection and editing, then compares every generated file to the final preview.
+
+## local-052: Edit project files and reusable scaffold templates in the preview
+
+- **Status:** Accepted
+- **Date:** 2026-11-26
+- **Context:** A person reviewing a scaffold may want to customize one project or change what future projects start with.
+- **Decision:** Offer an explicit action for each scope in both file viewers. Project edits use the rendered text and are part of the first commit when ds-next creates the project. The template editor loads the raw source, including placeholders. Saving it through ds-next updates the local canon checkout and its scaffold identity.
+- **Consequences:** The GUI checks edits against the reviewed file. An intervening change requires review before creation. The terminal and its native editor exchange the reviewed edits through a private directory for that session. Publishing a reusable change uses the canon’s existing Git workflow.
+- **Validation:** Editor tests cover draft retention and save destinations. Local integration tests exercise project creation and template substitution in a disposable canon checkout.
+
+## local-053: Add and remove files in the scaffold preview
+
+- **Status:** Accepted
+- **Date:** 2026-11-26
+- **Context:** A person tailoring a scaffold needs to change which files it creates.
+- **Decision:** Both file trees offer Add File and Remove File with an explicit project or reusable scaffold scope. Project additions and removals belong to the current draft. Reusable changes go through ds-next and update the local scaffold version and file index. Each removal shows its destination before confirmation.
+- **Consequences:** The preview selects a new file immediately and falls back to a visible file after removal. ds-next checks new paths and refuses conflicting destinations. The manifest and interview stay under generator control.
+- **Validation:** Tests compare the reviewed tree to a created repository, exercise stale and conflicting paths, and check which changes appear in a subsequent project.
+
+## local-054: Rename or move a scaffold file from its preview
+
+- **Status:** Accepted
+- **Date:** 2026-11-26
+- **Context:** Renaming a file and moving it to another folder both change its relative path. A person may have already edited its contents in the preview.
+- **Decision:** Both viewers offer one path editor with a project or reusable scaffold scope. A project move retains the original file identity and any edited text until creation. A reusable move takes the raw template and updates canon’s file index. The preview keeps an existing project override attached to its source after a reusable move.
+- **Consequences:** The new path appears in the tree and keyboard picker. ds-next validates the destination tree before writing. Other files can be edited separately when they refer to a moved file.
+- **Validation:** Model and creation tests cover repeated moves, stale files, path collisions, working edits and placeholder rendering in the next project.
+
+## local-055: Browse registered repositories in the Library
+
+- **Status:** Accepted
+- **Date:** 2026-11-26
+- **Decision:** Register a Git checkout through ds-next using canon’s existing repo entry format. Keep its folder in per-canon preferences on the Mac. Read project Markdown, capture records and canon’s relationship evidence in the same native screen.
+- **Consequences:** A project can contribute docs before adopting a manifest. Registration leaves a local change for canon review. Missing checkouts can still show connections from the last compiled canon index, labeled with their source.
+- **Validation:** The repository replay registers an external checkout, reads its records, follows a connection in both directions and verifies the saved folder after reopening the library.
+
+## local-056: Run curation skills in the selected repository
+
+- **Status:** Accepted
+- **Date:** 2026-11-26
+- **Decision:** Each action opens a ds-next conversation rooted in the selected Git checkout. Capture and decision actions collect the subject. Flush shows the pending drafts and waits for input. The conversation uses the existing skill dispatcher and tool approvals.
+- **Validation:** The native replay exercises each primary action and its return path in a disposable repository. Dispatcher tests cover the selected skill, context, empty drafts and cancellation.
+
+## local-057: Read repository knowledge in the shared Docs site
+
+- **Status:** Accepted
+- **Date:** 2026-11-26
+- **Decision:** Stage registered Markdown, capture records and connection overviews with standards and skills. Give every page a stable route. Search indexes the rendered articles and chat uses a local source index from the same build for excerpts and citations.
+- **Consequences:** Repository registration and curation refresh the reader. The checkout mapping stays on the Mac. Chat sends selected excerpts to the provider when the reader submits a question.
+
+## local-058: Keep distilled Docs questions on this Mac
+
+- **Status:** Accepted
+- **Date:** 2026-11-27
+- **Decision:** After a cited Docs answer, the selected provider reviews its evidence and distills reusable questions. The native Docs library stores each entry with its citations and optional suggested follow-up. A related entry from the same provider and topic can be updated.
+- **Consequences:** New Chat clears the conversation while Recently Asked stays available. Using a suggestion prepares an editable question. Source citations reopen the reader at the original section.
+
+## local-059: Approve suggested FAQ pages in Recently Asked
+
+- **Status:** Accepted
+- **Date:** 2026-11-27
+- **Decision:** The reviewer can identify a documentation gap and a supporting repository citation. Recently Asked previews a new Markdown page in the registered checkout. The user's approval applies to the displayed content, source, checkout and branch.
+- **Consequences:** Approval creates a local file under `docs/faq/` and refreshes the reader. Existing files with different content are preserved. Commits and publication follow the repository's usual review process.
+
+## local-060: Offer local curation reminders for watched repositories
+
+- **Status:** Accepted
+- **Date:** 2026-11-27
+- **Decision:** Each person chooses which registered checkouts to watch on their Mac. While the app is running, it periodically checks the active commit and the filenames in the local capture queue. The repository screen offers capture, decision and draft review actions.
+- **Consequences:** A changed commit stays flagged until acknowledged. Removing the last pending draft clears the draft reminder. Users initiate each curation session and submission for review.
+
+## local-061: Run the Great GUI helper in the installed Codex CLI
+
+- **Status:** Accepted
+- **Date:** 2026-11-28
+- **Decision:** Open the interactive CLI in a dedicated local folder. Seed its editable `AGENTS.md` with Great GUI's tool and project workflows on first use. Use the installed CLI's sign-in and permission settings.
+- **Consequences:** An agent can update a requested tool through the normal registry and history. Opening Terminal in a project uses that project's own instructions.
+
+## local-062: Open a login shell from Terminal
+
+- **Status:** Accepted
+- **Date:** 2026-11-28
+- **Decision:** The Terminal sidebar item opens an interactive login shell in the main pane. Keep its process and scrollback across navigation. Record Commands opens a separate shell for deliberately collecting reusable steps.
+- **Consequences:** Interactive programs receive input directly. Users can leave Terminal and return to the same program or working directory. Only the recorder feeds steps to Save as Command.
+
+## local-063: Keep a terminal for each local checkout
+
+- **Status:** Accepted
+- **Date:** 2026-11-28
+- **Decision:** The Terminal tab in Repositories opens a login shell in the checkout resolved by the repository registry. Retain sessions by local checkout path for the lifetime of the app.
+- **Consequences:** Selecting another repo switches to its session. A relocated checkout starts its own shell. A missing checkout offers registration.
+
+## local-064: Read repository Markdown in the shared Docs reader
+
+- **Status:** Accepted
+- **Date:** 2026-11-28
+- **Decision:** Opening a Markdown file in a repository’s Docs tab displays its Docusaurus page there. Resolve the page from the published source index using the registry name and full relative file path.
+- **Consequences:** Nested files with the same name open independently. The repository reader shares the local site, theme and refresh cycle with Library → Docs and keeps its own navigation.
+
+## local-065: Refresh Docs after local Markdown changes
+
+- **Status:** Accepted
+- **Date:** 2026-11-28
+- **Decision:** Have ds-next record the versions of the Markdown files it reads into each published site. While either Docs reader is open, compare the site with the registered checkouts in the background.
+- **Consequences:** Uncommitted saves and newly created files reach the reader, search and Ask Docs together. Saves during a build are picked up by the next check. Closing the reader stops the periodic checks.
+
+## local-066: Read environment details from the repository
+
+- **Status:** Accepted
+- **Date:** 2026-11-28
+- **Decision:** Offer Infra Details for registered projects that have environment pages in `docs/infra/`. Use the existing Markdown reader and source index.
+- **Consequences:** Each project chooses its environments and relevant fields. Deployment records identify a provider-reported release and may be refreshed independently of the local checkout’s Git revision.
+
+## local-067: Offer Vercel deployment tracking at registration
+
+- **Status:** Accepted
+- **Date:** 2026-11-28
+- **Decision:** Offer an optional setup for the local environment page. Verify the production alias and Git revision with Vercel before saving it and adding a five-minute personal schedule.
+- **Consequences:** Registration works independently of Vercel access. Existing notes stay in the checkout and the schedule can be paused in Great GUI.
+
+## local-068: Show the last verified production commit on the Docs overview
+
+- **Status:** Accepted
+- **Date:** 2026-11-29
+- **Decision:** After a successful production check, save the deployed SHA and check time together in the local Docs cache. Identify the check by its checkout page and deployment hostname.
+- **Consequences:** The overview can show a new check time even when the Markdown stays the same. The latest successful result survives failed checks and Docs rebuilds.
+
+## local-069: Compare source revisions served on the same production hostname
+
+- **Status:** Accepted
+- **Date:** 2026-11-29
+- **Decision:** Link the live SHA to the Git host using the repository identified by the deployment. For a comparison, use two immutable Git revisions verified on the same production hostname and identify the base in the overview.
+- **Consequences:** Multi-commit releases and rollbacks open a direct tree comparison on GitHub and GitLab. The overview identifies single-commit views and same-revision redeployments separately.
+
+## local-070: Summarize the verified deployment range in Docs
+
+- **Status:** Accepted
+- **Date:** 2026-11-29
+- **Decision:** Show a short summary beneath the live commit. Use the two recorded production SHAs to count changed files and select commit titles from the local Git history.
+- **Consequences:** A rollback describes the changes removed. A successful check can still display the live commit subject when the full range is unavailable. The summary and the live commit travel in the same check result.
+
+## local-071: Update the selected dependency checkouts and rebuild on request
+
+- **Status:** Accepted
+- **Date:** 2026-11-29
+- **Decision:** Keep a separate action in Settings for updating Swift packages, ds-next, ds-code and the Docs renderer. Accept a folder or Git URL for companion tools and repository registration.
+- **Consequences:** A URL gets a reusable local working copy. The updater follows the selected Git branches and activates the tool selection after the app builds. Project registration still goes through checkout inspection and review.
+
+## local-072: Resume work from the registered repository’s handoff
+
+- **Status:** Accepted
+- **Date:** 2026-11-29
+- **Decision:** Read verification evidence and the next step from `docs/HANDOFF.md` in the selected checkout. Show the deployment recorded for the environment named by that handoff alongside the local branch and revision.
+- **Consequences:** The file travels with the project and remains readable by people and agents. The live commit and check time come from the existing deployment check. Repositories remembers the last selection for each canon.
+
+## local-073: Draft project handoffs from local test results
+
+- **Status:** Accepted
+- **Date:** 2026-11-29
+- **Decision:** A project can report selected test results to ds-next. The Docs overview offers the resulting draft for review. Approval writes the reviewed Markdown into the registered checkout.
+- **Consequences:** Test runs can finish with the app closed. Drafts belong to the local checkout and revision. A newer run or an edit to the handoff requires a fresh review. Deployment evidence continues to come from the environment’s deployment check.

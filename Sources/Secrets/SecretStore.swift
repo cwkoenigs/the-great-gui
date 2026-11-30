@@ -93,12 +93,18 @@ public struct SecretStore: Sendable {
         let status = SecItemUpdate(base(name) as CFDictionary, [kSecValueData as String: data] as CFDictionary)
         if status == errSecSuccess { return true }
         if status != errSecItemNotFound { try check(status, name: name) }
-        var item = base(name)
-        item[kSecValueData as String] = data
-        item[kSecAttrLabel as String] = "the-great-gui · \(name)"
-        item[kSecAttrDescription as String] = "the-great-gui secret"
-        try check(SecItemAdd(item as CFDictionary, nil), name: name)
+        try check(insertData(name, data), name: name)
         return false
+    }
+
+    /// Adds a new item without replacing an existing credential. False means the name was taken.
+    @discardableResult
+    public func addData(_ name: String, _ data: Data) throws -> Bool {
+        guard Self.isValidName(name) else { throw Failure.invalidName(name) }
+        let status = insertData(name, data)
+        if status == errSecDuplicateItem { return false }
+        try check(status, name: name)
+        return true
     }
 
     public func delete(_ name: String) throws {
@@ -106,6 +112,14 @@ public struct SecretStore: Sendable {
     }
 
     // MARK: plumbing
+
+    private func insertData(_ name: String, _ data: Data) -> OSStatus {
+        var item = base(name)
+        item[kSecValueData as String] = data
+        item[kSecAttrLabel as String] = "the-great-gui · \(name)"
+        item[kSecAttrDescription as String] = "the-great-gui secret"
+        return SecItemAdd(item as CFDictionary, nil)
+    }
 
     private func base(_ name: String?) -> [String: Any] {
         var q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service]

@@ -34,7 +34,7 @@ let package = Package(
         // The app: the windows over the design, the registry and the runner; SwiftTerm for interactive runs.
         .executableTarget(name: "GreatGUI", dependencies: [
             "TerminalDesign", "Registry", "Runner", "Secrets", "Scheduler", .product(name: "SwiftTerm", package: "SwiftTerm"),
-        ]),
+        ], resources: [.copy("Resources/Helper"), .copy("Resources/refresh_vercel_infra.py"), .copy("Resources/checkout_source.py")]),
         .testTarget(name: "TerminalDesignTests", dependencies: ["TerminalDesign"]),
         .testTarget(name: "RegistryTests", dependencies: ["Registry"]),
         .testTarget(name: "RunnerTests", dependencies: ["Runner", "Registry"]),

@@ -78,6 +78,9 @@ struct NewCommandSheet: View {
                         }
                         .menuStyle(.borderlessButton).fixedSize().foregroundStyle(palette.accent)
                     }
+                    if !model.snowflakeEnvironment.isEmpty {
+                        Button("Use Snowflake Profile") { model.useSnowflakeProfileInDraft() }.rowAction(palette)
+                    }
                 }
                 LabeledField(palette: palette, label: "Env file", hint: "Every entry of a whole .env stored in Secrets, without the file touching the disk.") {
                     HStack {
@@ -178,11 +181,13 @@ struct UpdateSheet: View {
         let running = run?.status == .running
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Updating the-great-gui").heading(palette, 22)
+                Text(model.updateAction == .dependencies ? "Updating dependencies" : "Updating the-great-gui").heading(palette, 22)
                 Spacer()
                 if let run { StatusChip(run: run, palette: palette) }
             }
-            Text("Pulls the checkout, rebuilds the app and relinks the command and the skills. When it finishes, the window closes and comes back on the new build.")
+            Text(model.updateAction == .dependencies
+                 ? "Updates ds-next, ds-code, the Docs renderer and Swift packages, then rebuilds and reopens Great GUI."
+                 : "Pulls the checkout, rebuilds the app and relinks the command and the skills. When it finishes, the window closes and comes back on the new build.")
                 .font(.callout).foregroundStyle(palette.muted)
             if let session = run?.terminalSession {
                 CommandTerminalPane(session: session, theme: palette.theme)

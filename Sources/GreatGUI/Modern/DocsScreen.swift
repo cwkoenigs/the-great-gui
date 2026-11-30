@@ -6,18 +6,33 @@ import WebKit
 struct DocsScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.scenePhase) private var scenePhase
+    @StateObject var handoff = HandoffReview()
 
     var body: some View {
         let palette = Palette(scheme: scheme)
         let docs = model.docs
+        @Bindable var library = docs
         Screen(palette: palette, kicker: "Knowledge base", title: "Docs") {
-            Button(docs.showingChat ? "Hide Chat" : "Ask Canon") { docs.showingChat.toggle() }
-                .secondaryButton(palette)
-            if docs.url != nil {
+            Menu("Repositories") {
+                Button("Manage Repositories…") { model.destination = .repositories }
+                if let repo = docs.currentRepository {
+                    Section(repo) {
+                        Button("Review Project Handoff…") { Task { await handoff.open(repo, in: model.repositories) } }
+                        ForEach(RepositoryLibrary.Action.allCases, id: \.self) { action in
+                            Button(action.title) { Task { await model.repositories.startCuration(action, in: repo) } }
+                        }
+                    }.disabled(model.repositories.session != nil || model.repositories.busy)
+                }
+            }.fixedSize()
+            Button(docs.showingChat ? "Hide Chat" : "Ask Docs") {
+                if docs.showingChat { docs.showingChat = false } else { docs.askDocs() }
+            }.secondaryButton(palette)
+            if docs.section == .reader, docs.url != nil {
                 Button { docs.openInBrowser() } label: { Label("Open in Browser", systemImage: "arrow.up.right.square") }
                     .secondaryButton(palette)
-            } else {
-                Button { docs.openCanon() } label: { Label("Open Canon", systemImage: "book") }
+            } else if docs.section == .reader {
+                Button { docs.openCanon() } label: { Label("Open Docs", systemImage: "book") }
                     .primaryButton(palette)
                     .disabled(docs.opening || docs.building)
             }
@@ -29,15 +44,32 @@ struct DocsScreen: View {
                 .font(.callout)
         } content: {
             VSplitView {
-                reader(docs, palette)
-                    .frame(minHeight: 180, maxHeight: .infinity)
-                if docs.showingChat {
+                VStack(alignment: .leading, spacing: 0) {
+                    Tabs(palette: palette, values: DocsLibrary.Section.allCases, selection: $library.section) { $0.rawValue }
+                        .padding(.horizontal, 24).padding(.vertical, 6)
+                    ZStack {
+                        reader(docs, palette)
+                            .opacity(docs.section == .reader ? 1 : 0)
+                            .allowsHitTesting(docs.section == .reader)
+                            .accessibilityHidden(docs.section != .reader)
+                        if docs.section == .recent { RecentQuestionsView(docs: docs, palette: palette) }
+                    }
+                }.frame(minHeight: 180, maxHeight: .infinity)
+                if let session = model.repositories.session, let action = model.repositories.action {
+                    RepositoryCurationPane(library: model.repositories, session: session, action: action, palette: palette)
+                        .padding(12).frame(minHeight: 215, maxHeight: .infinity)
+                } else if docs.showingChat {
                     DocsChatPane(palette: palette, docs: docs)
                         .frame(minHeight: 215, idealHeight: 260, maxHeight: .infinity)
                 }
             }
         }
-        .onAppear { if docs.builtAt != nil { docs.openCanon() } }
+        .task(id: scenePhase == .active) {
+            await docs.watchReader(catalog: model.repositories.docsCatalog)
+        }
+        .sheet(isPresented: Binding(get: { handoff.repository != nil }, set: { if !$0 { handoff.repository = nil } })) {
+            HandoffReviewSheet(review: handoff, palette: palette)
+        }
     }
 
     private func reader(_ docs: DocsLibrary, _ palette: Palette) -> some View {
@@ -45,23 +77,28 @@ struct DocsScreen: View {
             if docs.building || docs.opening {
                 HStack {
                     ProgressView().controlSize(.small)
-                    Text(docs.building ? "Building docs…" : "Opening canon…")
+                    Text(docs.building ? "Building docs…" : "Opening docs…")
                 }
                 .font(.callout)
                 .padding(.horizontal, 24).padding(.vertical, 12)
                 .accessibilityElement(children: .combine)
+            }
+            if let error = model.repositories.launchError {
+                Text(verbatim: error).font(.callout).padding(.horizontal, 24)
             }
             if let note = docs.note, !note.ok {
                 NoteLine(note: note, palette: palette).padding(.horizontal, 24).padding(.vertical, 12)
             }
             if let url = docs.pageURL {
                 DocsWebView(url: url, revision: docs.revision, navigationRevision: docs.navigationRevision,
-                            onPageChange: docs.observePage)
+                            onPageChange: docs.observePage, onReviewHandoff: { repo in
+                                Task { await handoff.open(repo, in: model.repositories) }
+                            })
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if !docs.building && !docs.opening {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Canon and team skills").font(.headline)
-                    Text("Browse standards, decisions, and team procedures.")
+                    Text("Knowledge base").font(.headline)
+                    Text("Read registered repository docs, captures, standards, and team procedures.")
                         .foregroundStyle(palette.muted)
                 }
                 .font(.callout)
@@ -71,18 +108,23 @@ struct DocsScreen: View {
     }
 }
 
-private struct DocsWebView: NSViewRepresentable {
+struct DocsWebView: NSViewRepresentable {
     @Environment(\.colorScheme) private var scheme
     let url: URL
     let revision: Int
     let navigationRevision: Int
-    let onPageChange: (URL?) -> Void
+    var onPageChange: (URL?) -> Void = { _ in }
+
+    var onReviewHandoff: ((String) -> Void)?
 
     func makeCoordinator() -> Navigation { Navigation() }
 
     func makeNSView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
+        if onReviewHandoff != nil {
+            configuration.userContentController.add(context.coordinator, name: "reviewHandoff")
+        }
         let webView = WKWebView(frame: .zero, configuration: configuration)
         let navigation = context.coordinator
         webView.navigationDelegate = navigation
@@ -98,6 +140,7 @@ private struct DocsWebView: NSViewRepresentable {
         if webView.appearance?.name != appearance { webView.appearance = NSAppearance(named: appearance) }
         let navigation = context.coordinator
         navigation.onPageChange = onPageChange
+        navigation.onReviewHandoff = onReviewHandoff
         if navigation.origin != url || navigation.navigationRevision != navigationRevision {
             navigation.origin = url
             navigation.navigationRevision = navigationRevision
@@ -113,12 +156,27 @@ private struct DocsWebView: NSViewRepresentable {
         }
     }
 
-    final class Navigation: NSObject, WKNavigationDelegate {
+    final class Navigation: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         var origin: URL?
         var revision = 0
         var navigationRevision = 0
         var urlObservation: NSKeyValueObservation?
         var onPageChange: ((URL?) -> Void)?
+
+        var onReviewHandoff: ((String) -> Void)?
+
+        func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard message.name == "reviewHandoff", message.body as? String == "review",
+                  message.frameInfo.isMainFrame, let page = message.webView?.url, let origin,
+                  message.frameInfo.securityOrigin.host == origin.host,
+                  message.frameInfo.securityOrigin.protocol == origin.scheme,
+                  message.frameInfo.securityOrigin.port == origin.port, page.scheme == origin.scheme,
+                  page.host == origin.host, page.port == origin.port else { return }
+            let parts = page.path.split(separator: "/")
+            guard parts.count == 3, parts[0] == "repositories", parts[1].hasPrefix("repo-"),
+                  parts[2] == "overview" else { return }
+            onReviewHandoff?(String(parts[1].dropFirst(5)))
+        }
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {

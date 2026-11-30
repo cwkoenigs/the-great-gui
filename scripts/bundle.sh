@@ -19,8 +19,11 @@ COMMIT="$(git rev-parse --short HEAD 2>/dev/null || true)"
 MIN_OS="$(sed -n 's/.*\.macOS(\.v\([0-9]*\)).*/\1/p' Package.swift)"
 
 swift build -c "$CONFIG" --product GreatGUI
-APP=build/the-great-gui.app
-rm -rf "$APP"
+DEST=build/the-great-gui.app
+mkdir -p build
+STAGE=$(mktemp -d build/.bundle-XXXXXXXX)
+trap 'rm -rf "$STAGE"' EXIT
+APP="$STAGE/the-great-gui.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp ".build/$CONFIG/GreatGUI" "$APP/Contents/MacOS/the-great-gui"
 # SwiftPM resource bundles (the example registry) live beside the binary; the app finds them in Resources.
@@ -49,4 +52,19 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 codesign --force --sign "$SIGN_IDENTITY" "$APP"
-echo "✓ app  $APP · ${BUNDLE_ID} · signed with ${SIGN_IDENTITY}$( [ "$SIGN_IDENTITY" = "-" ] && echo ' (ad-hoc)' )"
+# Atomically publish a complete signed bundle. Failed builds leave the previous one launchable.
+python3 - "$APP" "$DEST" <<'PYTHON'
+import ctypes
+import os
+import sys
+
+candidate, destination = sys.argv[1:]
+if os.path.exists(destination):
+    libc = ctypes.CDLL(None, use_errno=True)
+    rename_swap = 0x00000002  # RENAME_SWAP in macOS sys/stdio.h
+    if libc.renamex_np(os.fsencode(candidate), os.fsencode(destination), rename_swap):
+        raise OSError(ctypes.get_errno(), "Could not exchange app bundles", destination)
+else:
+    os.rename(candidate, destination)
+PYTHON
+echo "✓ app  $DEST · ${BUNDLE_ID} · signed with ${SIGN_IDENTITY}$( [ "$SIGN_IDENTITY" = "-" ] && echo ' (ad-hoc)' )"

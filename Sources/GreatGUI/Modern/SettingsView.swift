@@ -18,6 +18,17 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 14) {
                 look(palette).formSection("Look", palette)
                 team(palette).formSection("Team", palette)
+                LabeledField(palette: palette, label: "Snowflake profile",
+                             hint: "Enter a connection name from Snowflake CLI. New scratch shells use this profile. Leave it blank to use Snowflake CLI’s own settings.") {
+                    TextField("Snowflake profile", text: $model.snowflakeProfile, prompt: Text("Connection name"))
+                        .font(Palette.mono).fieldBox(palette)
+                    if !model.snowflakeProfile.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                       model.snowflakeEnvironment.isEmpty {
+                        Text("Enter a profile name on one line, without semicolons or a Keychain reference.")
+                            .font(.caption).foregroundStyle(palette.err)
+                    }
+                }
+                .formSection("Connections", palette)
                 updates(palette).formSection("Updates", palette)
                 places(palette).formSection("Where things are", palette)
                 Text("Keychain access follows the app's signing certificate. make install creates one on this Mac, self-signed, with nothing from Apple; make identity says which one a build uses.")
@@ -31,6 +42,10 @@ struct SettingsView: View {
         .background(palette.ground)
         .tint(palette.tint)
         .preferredColorScheme(Palette.colorScheme(appearance))
+        .sheet(isPresented: Binding(get: { model.updateAction == .dependencies },
+                                    set: { if !$0 { model.closeUpdate() } })) {
+            UpdateSheet().environment(model)
+        }
         .confirmationDialog("Leave the team registry?", isPresented: $model.leaveTeamAsked, titleVisibility: .visible) {
             Button("Leave", role: .destructive) { model.leaveTeam() }
             Button("Cancel", role: .cancel) {}
@@ -113,6 +128,8 @@ struct SettingsView: View {
             }
             Text("It only looks: it asks the repository this copy was built from whether there is something new, and shows Update available in the sidebar. Nothing is downloaded or installed until you press Update.")
                 .font(.caption).foregroundStyle(palette.muted).fixedSize(horizontal: false, vertical: true)
+            Divider()
+            DependencySettings(palette: palette)
         }
     }
 
@@ -132,6 +149,38 @@ struct SettingsView: View {
             line("Built from") {
                 Text(AppModel.checkoutURL?.path ?? "not a checkout").font(Palette.mono).textSelection(.enabled).lineLimit(1).truncationMode(.middle)
                 Button("Update…") { model.update() }.rowAction(palette).disabled(AppModel.checkoutURL == nil)
+            }
+        }
+    }
+}
+
+/// The source selection shared by the Settings window and its disposable update replay.
+struct DependencySettings: View {
+    @Environment(AppModel.self) private var model
+    let palette: Palette
+    private let updated = InternalApps.installed().updatedAt.map(Date.init(timeIntervalSince1970:))
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Dependency sources").sectionLabel(palette)
+            Text("Paste a checkout folder or Git URL. Blank fields use the installed tools and ds-next’s bundled renderer.")
+                .font(.caption).foregroundStyle(palette.muted)
+            ForEach(["ds-next", "ds-code", "renderer"], id: \.self) { key in
+                HStack {
+                    Text(key == "renderer" ? "Docs renderer" : key)
+                        .frame(width: 130, alignment: .leading)
+                    TextField("Folder or Git URL", text: Binding(
+                        get: { model.dependencySources[key] ?? "" },
+                        set: { model.dependencySources[key] = $0 }
+                    )).fieldBox(palette).accessibilityLabel(key + " source")
+                }
+            }
+            Button("Update Dependencies & Rebuild…") { model.update(.dependencies) }
+                .primaryButton(palette)
+                .disabled(AppModel.checkoutURL == nil || model.updateOpen || model.updateBusy)
+            if let updated {
+                Text("Last successful rebuild " + updated.formatted(date: .abbreviated, time: .shortened))
+                    .font(.caption).foregroundStyle(palette.muted)
             }
         }
     }

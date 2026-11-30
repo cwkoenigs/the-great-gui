@@ -44,11 +44,78 @@ final class AppModel {
         case team
         case tools
         case docs
+        case repositories
+        case scaffolds
+        case newProject
+        case terminal, recordCommands
         case secrets
         case history
     }
     var destination: Destination = .all
-    let docs = DocsLibrary()
+    let scratch = ScratchSession()
+    enum ShellLocation: Hashable {
+        case home, checkout(String)
+
+        var directory: String {
+            switch self {
+            case .home: FileManager.default.homeDirectoryForCurrentUser.path
+            case .checkout(let folder): folder
+            }
+        }
+    }
+    private(set) var loginShells: [ShellLocation: RunState] = [:]
+    let repositories: RepositoryLibrary
+    let docs: DocsLibrary
+    let scaffoldPreview = ScaffoldPreview()
+    let projectGuide = ProjectGuide()
+    private let preferences: UserDefaults
+    private var snowflakeProfileKey: String { "snowflakeProfile:\(registryURL.standardizedFileURL.path)" }
+    static let snowflakeProfileVariable = "SNOWFLAKE_DEFAULT_CONNECTION_NAME"
+
+    var snowflakeProfile: String = "" {
+        didSet { preferences.set(snowflakeProfile, forKey: snowflakeProfileKey) }
+    }
+
+    var snowflakeEnvironment: [String: String] {
+        let name = snowflakeProfile.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, !name.contains(";"), !name.hasPrefix(EnvValue.keychainPrefix),
+              name.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }) else { return [:] }
+        return [Self.snowflakeProfileVariable: name]
+    }
+
+    /// Shells launched from this window use the same registry, history and credential service.
+    var terminalEnvironment: [String: String] {
+        var env = snowflakeEnvironment
+        env["GREAT_GUI_REGISTRY"] = registryURL.path
+        env["GREAT_GUI_TEAM"] = teamDirectory.path
+        env["GREAT_GUI_HISTORY"] = store.url.path
+        env["GREAT_GUI_KEYCHAIN_SERVICE"] = secrets.service
+        return env
+    }
+
+    func startLoginShell(at location: ShellLocation = .home) {
+        guard loginShells[location]?.status != .running else { return }
+        var shell = RunState(name: "Terminal", run: "", cwd: location.directory,
+                             interactive: true, env: terminalEnvironment)
+        if case .checkout(let folder) = location {
+            let git = URL(fileURLWithPath: folder).appendingPathComponent(".git")
+            guard folder.hasPrefix("/"), FileManager.default.fileExists(atPath: git.path) else {
+                shell.status = .failed(what: "Local checkout unavailable.", fix: "Use Register Repository… to locate it.")
+                loginShells[location] = shell
+                return
+            }
+        }
+        let id = shell.id
+        shell.terminalSession = CommandTerminalSession(run: shell, mode: .shell) { [weak self] code in
+            guard let self, let current = self.loginShells[location], current.id == id else { return }
+            if let code {
+                self.loginShells[location]?.status = .done(code: code, seconds: Date().timeIntervalSince(current.startedAt))
+            } else {
+                self.loginShells[location]?.status = .failed(what: "The shell stopped.", fix: "Check your login shell and start a new session.")
+            }
+        }
+        loginShells[location] = shell
+    }
 
     enum DetailTab: String, CaseIterable, Identifiable {
         case output = "Output", terminal = "Terminal", history = "History", log = "Log"
@@ -82,7 +149,11 @@ final class AppModel {
 
     /// Run the selected command with the detail's parameter values (Run, ⌘↩).
     func runSelected() {
-        guard destination != .docs else { return }
+        guard destination != .terminal, destination != .repositories, destination != .docs, destination != .scaffolds, destination != .newProject else { return }
+        if destination == .recordCommands {
+            scratch.submit()
+            return
+        }
         guard let c = selectedCommand else { return }
         registryNote = nil
         start(c, params: c.params.isEmpty ? [:] : paramValues)
@@ -268,8 +339,12 @@ final class AppModel {
 
     init(registryURL: URL = Registry.defaultURL(), teamURL: URL? = nil, store: HistoryStore = HistoryStore(),
          secrets: SecretStore = SecretStore(), scheduler: Scheduler? = nil, watch: Bool = true,
-         preferences: UserDefaults = .standard) {
+         preferences: UserDefaults = .standard, docsCache: URL = DocsBuild.cacheDirectory()) {
         self.registryURL = registryURL
+        self.preferences = preferences
+        docs = DocsLibrary(cache: docsCache, preferences: preferences)
+        repositories = RepositoryLibrary(preferences: preferences,
+                                         teamDirectory: (teamURL ?? Registry.teamURL(for: registryURL)).deletingLastPathComponent())
         self.teamURL = teamURL ?? Registry.teamURL(for: registryURL)
         self.watching = watch
         self.store = store
@@ -277,8 +352,12 @@ final class AppModel {
         credentialProfiles = CredentialProfiles(registryURL: registryURL, service: secrets.service, preferences: preferences)
         self.scheduler = scheduler ?? Scheduler(program: Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0]), registryURL: registryURL)
         self.history = store.load()
+        snowflakeProfile = preferences.string(forKey: snowflakeProfileKey) ?? ""
+        repositories.onKnowledgeChanged = { [weak docs] in docs?.repositoryChanged() }
+        projectGuide.onTemplateSaved = { [weak scaffoldPreview] in scaffoldPreview?.templateDidChange($0) }
         reload()
         if watch {
+            repositories.curationWatch.start()
             watcher = FileWatcher(path: registryURL.path) { [weak self] in self?.reload() }
             historyWatcher = FileWatcher(path: store.url.path) { [weak self] in self?.reloadHistory() }
             teamStatus = TeamSync.status(teamDirectory)
@@ -299,7 +378,10 @@ final class AppModel {
     // MARK: derived
 
     var commands: [Command] { registry?.filtered(filter) ?? [] }
-    var selectedCommand: Command? { selected.flatMap { name in registry?.command(named: name) } }
+    var selectedCommand: Command? {
+        guard destination != .repositories, destination != .scaffolds, destination != .newProject else { return nil }
+        return selected.flatMap { name in registry?.command(named: name) }
+    }
     var groups: [String] { registry?.groups ?? [] }
     var shellName: String { URL(fileURLWithPath: ProcessRun.defaultShell()).lastPathComponent }
 
@@ -364,6 +446,7 @@ final class AppModel {
     // MARK: running
 
     func start(_ c: Command, params: [String: String]) {
+        guard !updateOpen else { return }
         let registry = self.registry ?? Registry(url: registryURL, commands: [])   // resolving needs no registry
         let resolved: Resolved
         do {
@@ -398,6 +481,7 @@ final class AppModel {
 
     /// A run whose line is taken as it is, with no `{parameter}` to fill: a tool's installer may hold any braces.
     func startAsIs(name: String, run line: String, interactive: Bool) {
+        guard !updateOpen else { return }
         run = RunState(name: name, run: line, cwd: nil, interactive: interactive, status: .running)
         launch(Command(name: name, group: "the-great-gui", run: line, interactive: interactive), Resolved(name: name, run: line, interactive: interactive))
     }
@@ -479,7 +563,7 @@ final class AppModel {
     private func finishInteractive(id: UUID, code: Int32?) {
         guard let r = run, r.id == id, r.interactive, r.status == .running else { return }
         finish(code: code ?? -1, seconds: (Date().timeIntervalSince(r.startedAt) * 10).rounded() / 10, mode: "tty")
-        if r.name == Self.updateName, code == 0 { relaunch() }
+        if r.id == updateRunID, code == 0 { relaunch() }
     }
 
     private func finish(code: Int32, seconds: Double, mode: String) {
@@ -553,7 +637,7 @@ final class AppModel {
 
     func terminate() { process?.terminate() }
 
-    func dismissRun() { run = nil }
+    func dismissRun() { if !updateOpen { run = nil } }
 
     // MARK: the new-command form
 
@@ -568,6 +652,28 @@ final class AppModel {
         registryIsRepository = RegistryWriter.isRepository(registryURL)
         prepareForm()
         newCommandOpen = true
+    }
+
+    func saveScratchAsCommand() {
+        let script = scratch.selectedScript
+        guard scratch.phase != .running, !script.isEmpty else { return }
+        openNewCommand()
+        draft.run = script
+        draft.cwd = scratch.directory
+    }
+
+    func useSnowflakeProfileInDraft() {
+        guard let name = snowflakeEnvironment[Self.snowflakeProfileVariable] else { return }
+        do {
+            var environment = try RegistryWriter.parseEnvs(draft.env)
+            environment[Self.snowflakeProfileVariable] = .literal(name)
+            draft.env = RegistryWriter.envSpec(environment)
+            registryNote = nil
+        } catch let error as RegistryError {
+            registryNote = Note(ok: false, text: error.what, fix: error.fix)
+        } catch {
+            registryNote = Note(ok: false, text: error.localizedDescription)
+        }
     }
 
     func useCredentialProfileInDraft(_ profile: CredentialProfile) {
@@ -669,6 +775,7 @@ final class AppModel {
             editingCommand = nil
             copyOf = nil
             suggestedSchedule = nil
+            if destination == .recordCommands { destination = .all }
             if case .group(let g) = destination, g != command.group { destination = .group(command.group) }
             selected = command.name
             resetParams()
@@ -688,7 +795,7 @@ final class AppModel {
     static let updateName = "update-the-great-gui"
 
     /// The checkout this bundle was built in: build/the-great-gui.app sits two levels below its root.
-    static var checkoutURL: URL? {
+    nonisolated static var checkoutURL: URL? {
         let root = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
         let fm = FileManager.default
         guard fm.fileExists(atPath: root.appendingPathComponent("Makefile").path),
@@ -696,7 +803,22 @@ final class AppModel {
         return root
     }
 
-    private(set) var updateOpen = false
+    enum UpdateAction: String {
+        case app = "make update"
+        case dependencies = "make update-dependencies"
+    }
+
+    var dependencySources = InternalApps.installed().sources
+    private(set) var updateAction: UpdateAction?
+    private var updateRunID: UUID?
+    var updateOpen: Bool { updateAction != nil }
+    var updateBusy: Bool {
+        guard let run else { return false }
+        switch run.status {
+        case .running, .unlocking, .gating: return true
+        default: return false
+        }
+    }
 
     // MARK: is there a newer version (looked for once a day; nothing installs until Update… is pressed)
     private(set) var updateAvailable: UpdateInfo?
@@ -756,15 +878,15 @@ final class AppModel {
     /// True from the moment a successful update run ends until the app is gone.
     private(set) var relaunching = false
 
-    /// `make update` in the checkout, as an interactive run: pull, rebuild, relink, then the script quits and
-    /// reopens the app. The window holds it in a sheet.
-    func update() {
-        guard let root = Self.checkoutURL else {
+    /// `make update` in the checkout, as an interactive run. The app reopens after the build succeeds.
+    func update(_ action: UpdateAction = .app, in checkout: URL? = AppModel.checkoutURL) {
+        guard !relaunching, !updateOpen else { return }
+        guard let root = checkout else {
             registryNote = Note(ok: false, text: "this build is not running from its checkout",
                                 fix: "update where it was built: make update in the-great-gui, then open build/the-great-gui.app")
             return
         }
-        if let r = run, r.status == .running {
+        if updateBusy, let r = run {
             registryNote = Note(ok: false, text: "\(r.name) is running", fix: "let it finish or stop it (⌘.) before updating")
             return
         }
@@ -772,30 +894,55 @@ final class AppModel {
         editingCommand = nil
         pendingDelete = nil
         registryNote = nil
-        let c = Command(name: Self.updateName, group: "the-great-gui", desc: "pull, rebuild, reopen", run: "make update",
-                        cwd: root.path, interactive: true, env: ["GREAT_GUI_UPDATE_FROM_APP": .literal("1")])
-        start(c, params: [:])
-        updateOpen = true
+        var environment: [String: EnvValue] = ["GREAT_GUI_UPDATE_FROM_APP": .literal("1")]
+        if action == .dependencies {
+            guard let data = try? JSONEncoder().encode(dependencySources) else { return }
+            environment["GREAT_GUI_DEPENDENCY_SOURCES"] = .literal(String(decoding: data, as: UTF8.self))
+            environment["GREAT_GUI_TEAM"] = .literal(teamDirectory.path)
+        }
+        let command = Command(name: Self.updateName, group: "the-great-gui", run: action.rawValue,
+                              cwd: root.path, interactive: true, env: environment)
+        start(command, params: [:])
+        updateRunID = run?.id
+        updateAction = action
     }
 
-    /// After a successful update run: a detached shell opens the rebuilt bundle a second from now, the sheet
-    /// comes down, the app asks itself to quit, and exits outright if that is refused. The history is saved.
+    static func relaunchConfiguration(environment: [String: String]) -> NSWorkspace.OpenConfiguration {
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.createsNewApplicationInstance = true
+        // Keep the instance's registry, storage and tool lookup overrides across the update.
+        let keys: Set<String> = [
+            "GREAT_GUI_REGISTRY", "GREAT_GUI_TEAM", "GREAT_GUI_HISTORY", "GREAT_GUI_KEYCHAIN_SERVICE",
+            "GREAT_GUI_AGENTS", "GREAT_GUI_AGENT_PREFIX", "GREAT_GUI_LOGS", "GREAT_GUI_SCHEDULER_STATE",
+            "GREAT_GUI_SKILL_DIRS", "GREAT_GUI_SHELL", "GREAT_GUI_DOCS_CACHE", "GREAT_GUI_INTERNAL_APPS", "DS_DOCS_SHELL", "PATH", "SHELL",
+        ]
+        configuration.environment = environment.filter { keys.contains($0.key) }
+        return configuration
+    }
+
+    /// Open a fresh instance of this bundle before closing the one that ran the update.
     private func relaunch() {
         relaunching = true
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/bin/sh")
-        p.arguments = ["-c", "sleep 1.5; open \"$0\"", Bundle.main.bundleURL.path]
-        try? p.run()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
-            self?.updateOpen = false
-            NSApp.terminate(nil)
+        let configuration = Self.relaunchConfiguration(environment: ProcessInfo.processInfo.environment)
+        Task { @MainActor in
+            do {
+                _ = try await NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration)
+                updateAction = nil
+                // Give SwiftUI a turn to dismiss the update sheet before asking AppKit to quit.
+                DispatchQueue.main.async { NSApp.terminate(nil) }
+            } catch {
+                relaunching = false
+                run?.status = .failed(what: "The build succeeded, but reopening failed: \(error.localizedDescription)",
+                                      fix: "Open build/the-great-gui.app from the checkout.")
+            }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { exit(0) }
     }
 
     func closeUpdate() {
-        updateOpen = false
-        if let r = run, r.name == Self.updateName, r.status != .running { run = nil }
+        guard !updateBusy, !relaunching else { return }
+        updateAction = nil
+        if run?.id == updateRunID { run = nil }
+        updateRunID = nil
     }
 
     // MARK: the team's registry (joined in Settings or with great-gui team join; followed by the daily look)

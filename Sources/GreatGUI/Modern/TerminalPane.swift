@@ -8,29 +8,75 @@ import TerminalDesign
 /// An interactive run: SwiftTerm's local-process terminal, drawn in the design's colours, running the
 /// command in an interactive login shell so aliases and PATH are yours.
 struct TerminalPane: NSViewRepresentable {
+    enum Mode {
+        case command
+        case projectGuide
+        case curation(RepositoryLibrary.Action, folder: String)
+        case capture(ScratchSession)
+        case shell
+        case helper
+
+        var scratch: ScratchSession? {
+            if case .capture(let scratch) = self { return scratch }
+            return nil
+        }
+
+        func arguments(for run: AppModel.RunState, shell: String) -> [String] {
+            switch self {
+            case .command: ["-lic", run.run]
+            case .projectGuide: ["ds-next", "project-guide", "--gui"]
+            case let .curation(action, folder): ["ds-next", "curate", action.rawValue, "--repo", folder]
+            case .capture: ["-lc", run.run]
+            // SwiftTerm treats chdir as best effort. env -C also checks it in the child before exec.
+            case .shell: (run.cwd.map { ["-C", $0] } ?? []) + [shell, "-li"]
+            case .helper: ["-lic", "exec codex --no-alt-screen"]
+            }
+        }
+
+        var stopsOnClose: Bool {
+            if case .command = self { return false }
+            return true
+        }
+    }
+
     let run: AppModel.RunState
     let theme: TermTheme
+    var mode: Mode = .command
     let onExit: (Int32?) -> Void
 
-    func makeCoordinator() -> Coordinator { Coordinator(onExit: onExit) }
+    func makeCoordinator() -> Coordinator { Coordinator(mode: mode, onExit: onExit) }
 
     func makeNSView(context: Context) -> LocalProcessTerminalView {
         makeTerminal(coordinator: context.coordinator)
     }
 
-    func makeTerminal(coordinator: Coordinator, initialSize: NSSize? = nil) -> LocalProcessTerminalView {
+    func makeTerminal(coordinator: Coordinator, initialSize: NSSize? = nil,
+                      shell: String = ProcessRun.defaultShell()) -> LocalProcessTerminalView {
         let view = MountedTerminalView(frame: NSRect(origin: .zero, size: initialSize ?? .zero))
         view.processDelegate = coordinator
         view.font = TermFont.nsFont()
         Self.apply(theme, to: view)
-        var env = ProcessInfo.processInfo.environment
+        var env: [String: String]
+        switch mode {
+        case .capture, .shell, .helper: env = DocsBuild.toolEnvironment()
+        default: env = ProcessInfo.processInfo.environment
+        }
         env.merge(run.env) { _, new in new }
         env["TERM"] = "xterm-256color"
         env["COLORTERM"] = "truecolor"
-        let shell = ProcessRun.defaultShell()
+        let executable: String
+        switch mode {
+        case .projectGuide, .curation, .shell: executable = "/usr/bin/env"
+        default: executable = shell
+        }
+        coordinator.observeGuide(in: view)
+        coordinator.observeScratch(in: view)
+        let args = mode.arguments(for: run, shell: shell)
         let launch: (LocalProcessTerminalView) -> Void = { [run] terminal in
-            terminal.startProcess(executable: shell, args: ["-lic", run.run],
+            coordinator.attachScratch(to: terminal)
+            terminal.startProcess(executable: executable, args: args,
                                   environment: env.map { "\($0.key)=\($0.value)" }, currentDirectory: run.cwd)
+            guard coordinator.scratch == nil else { return }
             // The split view's lists may hold the keyboard a beat longer.
             for delay in [0.0, 0.15, 0.4] {
                 DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak terminal] in
@@ -46,6 +92,12 @@ struct TerminalPane: NSViewRepresentable {
 
     func updateNSView(_ view: LocalProcessTerminalView, context: Context) {
         Self.apply(theme, to: view)
+    }
+
+    static func dismantleNSView(_ view: LocalProcessTerminalView, coordinator: Coordinator) {
+        guard coordinator.stopsOnClose else { return }
+        view.terminate()
+        DispatchQueue.main.async { coordinator.endScratch() }
     }
 
     static func apply(_ t: TermTheme, to view: LocalProcessTerminalView) {
@@ -68,16 +120,75 @@ struct TerminalPane: NSViewRepresentable {
 
     final class Coordinator: NSObject, LocalProcessTerminalViewDelegate {
         let onExit: (Int32?) -> Void
-        init(onExit: @escaping (Int32?) -> Void) { self.onExit = onExit }
+        let stopsOnClose: Bool
+        weak var scratch: ScratchSession?
+        private let scratchID: UUID?
+        private var oscObservation: TerminalOscObservation?
+        var guideEvent: (@MainActor (Data) -> Void)?
+
+        @MainActor
+        func observeGuide(in view: LocalProcessTerminalView) {
+            guard let guideEvent else { return }
+            let prefix = Array("GreatGUIProject=".utf8)
+            oscObservation = view.observeOscEvents { event in
+                guard event.code == 1337, event.payload.starts(with: prefix) else { return }
+                let payload = Data(event.payload.dropFirst(prefix.count))
+                DispatchQueue.main.async { guideEvent(payload) }
+            }
+        }
+
+        @MainActor
+        init(mode: Mode, onExit: @escaping (Int32?) -> Void) {
+            let scratch = mode.scratch
+            self.scratch = scratch
+            scratchID = scratch?.id
+            stopsOnClose = mode.stopsOnClose
+            self.onExit = onExit
+        }
+
+        @MainActor
+        func observeScratch(in view: LocalProcessTerminalView) {
+            guard let id = scratchID else { return }
+            let code = ScratchSession.markerCode
+            let payload = ScratchSession.markerPayload(id: id)
+            oscObservation = view.observeOscEvents { [weak self] event in
+                guard event.code == code, event.payload.elementsEqual(payload.utf8) else { return }
+                Task { @MainActor in self?.scratch?.shellReady(id: id) }
+            }
+        }
+
+        @MainActor
+        func attachScratch(to view: LocalProcessTerminalView) {
+            guard let id = scratchID else { return }
+            scratch?.attach(id: id) { [weak view] command in
+                guard let view else { return }
+                view.window?.makeFirstResponder(view)
+                view.send(txt: command)
+            }
+        }
+
+        @MainActor
+        func endScratch() {
+            guard let id = scratchID else { return }
+            scratch?.end(id: id)
+        }
+
         func sizeChanged(source: LocalProcessTerminalView, newCols: Int, newRows: Int) {}
         func setTerminalTitle(source: LocalProcessTerminalView, title: String) {}
         func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
         func processFailedToStart(source: TerminalView, error: LocalProcessError) {
-            DispatchQueue.main.async { [onExit] in onExit(nil) }
+            DispatchQueue.main.async { [weak self, onExit] in
+                self?.endScratch()
+                onExit(nil)
+            }
         }
         func processTerminated(source: TerminalView, exitCode: Int32?) {
+            // SwiftTerm drains the last output before exit. Request a frame for short runs.
             source.requestRedraw()
-            DispatchQueue.main.async { [onExit] in onExit(exitCode) }
+            DispatchQueue.main.async { [weak self, onExit] in
+                self?.endScratch()
+                onExit(exitCode)
+            }
         }
     }
 }
@@ -88,9 +199,11 @@ final class CommandTerminalSession: NSObject {
     let terminal: LocalProcessTerminalView
     private let coordinator: TerminalPane.Coordinator
 
-    init(run: AppModel.RunState, onExit: @escaping (Int32?) -> Void) {
-        let pane = TerminalPane(run: run, theme: .dark, onExit: onExit)
+    init(run: AppModel.RunState, mode: TerminalPane.Mode = .command,
+         guideEvent: (@MainActor (Data) -> Void)? = nil, onExit: @escaping (Int32?) -> Void) {
+        let pane = TerminalPane(run: run, theme: .dark, mode: mode, onExit: onExit)
         coordinator = pane.makeCoordinator()
+        coordinator.guideEvent = guideEvent
         // A nonzero grid also preserves fast output before the first window is attached.
         let size = NSSize(width: 80 * TermFont.cellWidth, height: 24 * TermFont.line)
         terminal = pane.makeTerminal(coordinator: coordinator, initialSize: size)
@@ -130,6 +243,17 @@ struct CommandTerminalPane: NSViewRepresentable {
         }
 
         required init?(coder: NSCoder) { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard window != nil else { return }
+            // SwiftUI can attach the retained terminal before its new host belongs to a window.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let terminal = self.session?.terminal, terminal.superview === self,
+                      let window = self.window, window.attachedSheet == nil else { return }
+                window.makeFirstResponder(terminal)
+            }
+        }
 
         func display(_ next: CommandTerminalSession, theme: TermTheme) {
             TerminalPane.apply(theme, to: next.terminal)
