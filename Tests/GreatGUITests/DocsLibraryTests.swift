@@ -62,7 +62,7 @@ final class DocsLibraryTests: XCTestCase {
         })
         let watch = Task {
             await docs.watchReader(catalog: {
-                .init(canon: cache.path, entries: [.init(name: "demo", path: "demo", folder: nil)],
+                .init(workspace: cache.path, entries: [.init(name: "demo", path: "demo", folder: nil)],
                       markdownVersions: ["demo": try String(contentsOf: source, encoding: .utf8)])
             }, interval: .milliseconds(40))
         }
@@ -99,10 +99,10 @@ final class DocsLibraryTests: XCTestCase {
         try build(cache)
         let docs = DocsLibrary(cache: cache, rebuild: build)
         func openHome() async {
-            docs.openCanon()
+            docs.openReader()
             await docs.reconcileReader {
                 let names = try JSONDecoder().decode([String].self, from: Data(contentsOf: registry))
-                return .init(canon: cache.path, entries: names.map { .init(name: $0, path: $0, folder: nil) })
+                return .init(workspace: cache.path, entries: names.map { .init(name: $0, path: $0, folder: nil) })
             }
         }
 
@@ -205,7 +205,7 @@ final class DocsLibraryTests: XCTestCase {
             try DocsBuild.rebuild(in: $0, command: "exec /bin/sh " + Registry.shellQuote(builder.path))
         }, openURL: { opened.append($0); return true })
 
-        docs.openCanon()
+        docs.openReader()
         try await waitFor { docs.url != nil }
         XCTAssertTrue(opened.isEmpty)
         let url = try XCTUnwrap(docs.url)
@@ -245,7 +245,7 @@ final class DocsLibraryTests: XCTestCase {
 
         let second = DocsLibrary(cache: cache, rebuild: { _ in throw DocsBuild.Failure(message: "cache should be reused") },
                                  openURL: { _ in true })
-        second.openCanon()
+        second.openReader()
         try await waitFor { second.url != nil }
         XCTAssertNotEqual(second.url?.port, url.port)
 

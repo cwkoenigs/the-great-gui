@@ -80,10 +80,21 @@ final class RepositoryLibraryTests: XCTestCase {
         defer { prefs.removePersistentDomain(forName: suite) }
         let model = try Snapshot.model(registry: "", preferences: prefs)
         let library = model.repositories
+        let old = replay.appending(path: "canon")
+        let checkout = replay.appending(path: "tools")
+        prefs.set(["tools": checkout.path], forKey: "repositoryFolders:" + old.path)
+        prefs.set("tools", forKey: "lastRepository:" + old.path)
+        let oldWatch = old.appending(path: "repos/tools.toml").path
+        library.curationWatch.set(oldWatch, folder: checkout.path)
         await library.refresh()
+        XCTAssertFalse(library.curationWatch.isWatching(oldWatch))
+        XCTAssertTrue(library.curationWatch.isWatching(library.watchID("tools")))
+        let migratedFolder = prefs.dictionary(forKey: "repositoryFolders:" + (library.catalog?.workspace ?? ""))?["tools"] as? String
+        XCTAssertEqual(migratedFolder, checkout.path)
+        XCTAssertEqual(library.selected, "tools")
         XCTAssertEqual(library.catalog?.entries.map(\.name), ["tools"], library.error ?? "")
         let fixtureFolder = replay.appendingPathComponent("projects/reports")
-        let record = replay.appendingPathComponent("canon/repos/reports.toml")
+        let record = model.wiki.vault.root.appending(path: "Projects/repos/reports.toml")
         library.beginRegistration()
         library.source = env["GREAT_GUI_REPLAY_SOURCE"] ?? fixtureFolder.path
         await library.inspectSource()
@@ -91,6 +102,7 @@ final class RepositoryLibraryTests: XCTestCase {
         XCTAssertEqual(library.project, "example/reports")
         XCTAssertFalse(FileManager.default.fileExists(atPath: record.path))
         await library.register()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: old.appending(path: "repos/reports.toml").path))
         let registered = try XCTUnwrap(library.entry?.folder, library.sheetError ?? library.error ?? "")
         let folder = URL(fileURLWithPath: registered)
         if env["GREAT_GUI_REPLAY_SOURCE"] != nil {
@@ -118,8 +130,12 @@ final class RepositoryLibraryTests: XCTestCase {
         let reader = RepositoryDocument()
         await reader.load(try XCTUnwrap(library.page))
         XCTAssertTrue(String(reader.body.characters).contains("reviewed monthly report"))
+        await model.wiki.mountProject("reports")
+        XCTAssertEqual(model.wiki.selection, "Project / reports", model.wiki.error)
+        model.wiki.search = "Archive worksheet"
+        XCTAssertEqual(model.wiki.matches.map(\.title), ["Project / reports / Docs / docs/operations.md"])
         library.section = .captures
-        XCTAssertEqual(Set(library.pages.map(\.kind)), ["Draft", "Flushed", "Canon"])
+        XCTAssertEqual(Set(library.pages.map(\.kind)), ["Draft", "Flushed", "Published"])
         XCTAssertFalse(library.pages.contains { $0.title == "Unrelated record" })
         library.section = .connections
         let edge = try XCTUnwrap(library.detail?.edges.first, library.error ?? "Missing connection")
@@ -128,7 +144,7 @@ final class RepositoryLibraryTests: XCTestCase {
         XCTAssertTrue(edge.where.contains("README.md:3"))
         await library.select(edge.to)
         XCTAssertEqual(library.detail?.edges.first?.from, "reports")
-        let reopened = RepositoryLibrary(preferences: prefs)
+        let reopened = RepositoryLibrary(preferences: prefs, workspace: .init(wikiRoot: model.wiki.vault.root))
         await reopened.refresh()
         XCTAssertEqual(reopened.selected, "tools")
         XCTAssertEqual(reopened.catalog?.entries.first { $0.name == "reports" }?.folder, library.catalog?.entries.first { $0.name == "reports" }?.folder)
@@ -162,7 +178,7 @@ final class RepositoryLibraryTests: XCTestCase {
         app.setActivationPolicy(.regular)
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: Snapshot.size),
                               styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
-        window.title = "Repository library · Disposable canon"
+        window.title = "Repository library · Disposable project wiki"
         window.appearance = NSAppearance(named: .darkAqua)
         let showDocs = env["GREAT_GUI_REPOSITORY_SHOW_DOCS"] == "1"
         let showDocsHome = env["GREAT_GUI_REPLAY_DOCS_HOME"] == "1"
@@ -242,7 +258,7 @@ final class RepositoryLibraryTests: XCTestCase {
             // Build an older site, then restore the registration outside the application.
             let saved = replay.appending(path: "reports.toml")
             try FileManager.default.moveItem(at: record, to: saved)
-            model.docs.openCanon()
+            model.docs.openReader()
             let deadline = Date().addingTimeInterval(150)
             while model.docs.url == nil {
                 if let note = model.docs.note, !note.ok { throw DocsBuild.Failure(message: note.fix) }
@@ -259,7 +275,7 @@ final class RepositoryLibraryTests: XCTestCase {
         }
         let handoffReview = HandoffReview()
         if showDocs {
-            window.title = "Repository docs · Disposable canon"
+            window.title = "Repository docs · Disposable project wiki"
             window.contentView = NSHostingView(rootView: DocsScreen(handoff: handoffReview).environment(model))
         } else {
             window.contentView = NSHostingView(rootView: RepositoryScreen().environment(model))
@@ -464,7 +480,7 @@ final class RepositoryLibraryTests: XCTestCase {
     private func verifyRepositoryArticle(in window: NSWindow, model: AppModel, folder: URL) async throws {
         let docs = model.docs
         let library = model.repositories
-        docs.openCanon()
+        docs.openReader()
         let deadline = Date().addingTimeInterval(180)
         while docs.url == nil {
             if let note = docs.note, !note.ok { throw DocsBuild.Failure(message: note.fix) }
@@ -683,7 +699,7 @@ final class RepositoryLibraryTests: XCTestCase {
     }
 
     private func verifyReader(in window: NSWindow, docs: DocsLibrary) async throws {
-        docs.openCanon()
+        docs.openReader()
         let deadline = Date().addingTimeInterval(150)
         while docs.url == nil {
             if let note = docs.note, !note.ok { throw DocsBuild.Failure(message: note.fix) }
@@ -758,8 +774,8 @@ final class RepositoryLibraryTests: XCTestCase {
             }
         }
 
-        for (action, prompt) in [(RepositoryLibrary.Action.capture, "What did you learn?"),
-                                 (.decision, "What did you decide and why?"), (.flush, "Return to review these drafts")] {
+        for (action, prompt) in [(RepositoryLibrary.Action.capture, "Title:"),
+                                 (.decision, "Title:"), (.flush, "File these drafts in the local wiki?")] {
             library.startCuration(action)
             let session = try XCTUnwrap(library.session)
             defer { if library.session === session { session.terminal.terminate() } }
@@ -772,11 +788,15 @@ final class RepositoryLibraryTests: XCTestCase {
                 XCTAssertFalse(screen().contains("Flushed.md"))
             }
             if action == .decision {
-                let folder = try XCTUnwrap(library.entry?.folder)
-                try "# Decisions".write(toFile: folder + "/DECISIONS.md", atomically: true, encoding: .utf8)
-                library.closeCuration()
+                session.terminal.send(txt: "Review totals\r")
+                try await wait("Missing details prompt") { screen().contains("Details:") }
+                session.terminal.send(txt: "Use the reviewed totals.\r")
+            } else if action == .flush {
+                session.terminal.send(txt: "n\r")
             } else {
-                session.terminal.send(txt: "/exit\r")
+                library.closeCuration()
+            }
+            if action != .capture {
                 try await wait("Session did not exit") { library.sessionResult != nil }
                 library.closeCuration()
             }

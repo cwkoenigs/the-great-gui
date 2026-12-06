@@ -1124,3 +1124,24 @@ Local decisions for the-great-gui, newest last. Format as in ds-next.
 - **Date:** 2026-11-29
 - **Decision:** A project can report selected test results to ds-next. The Docs overview offers the resulting draft for review. Approval writes the reviewed Markdown into the registered checkout.
 - **Consequences:** Test runs can finish with the app closed. Drafts belong to the local checkout and revision. A newer run or an edit to the handoff requires a fresh review. Deployment evidence continues to come from the environment’s deployment check.
+
+## local-074: Keep the personal wiki on this Mac
+
+- **Status:** Accepted
+- **Date:** 2026-12-06
+- **Decision:** Notes is the main window’s personal knowledge screen. Store original sources, linked Markdown pages, a catalog, an activity log and editable conventions under Application Support. Use Apple’s on-device language model for source synthesis, cited questions and content review.
+- **Consequences:** Notes works independently of a canon checkout, a docs server or an AI account. The repository reader stays available from Repositories. Editing, search and structural link checks remain available when the on-device model is unavailable.
+
+## local-075: Use the local wiki for repository and project tools
+
+- **Status:** Accepted
+- **Date:** 2026-12-06
+- **Decision:** Keep registrations, scaffold versions, guidance and filed captures in the local wiki’s Projects directory. Import the previous library once. Read repository Markdown from its registered checkout in Notes and Docs. Preserve repository routes, handoff approvals and local watch preferences.
+- **Consequences:** A local project can be created and curated offline. Shared draft review and the provider-backed Docs chat are explicit actions. Personal notes stay outside the provider’s documentation index.
+
+## local-076: Review and maintain the wiki on-device
+
+- **Status:** Accepted
+- **Date:** 2026-12-06
+- **Decision:** Discuss one source before filing it. Apply its summary, topic revisions, overview, categorized index and log entry together. Navigate queries from the index and retain page citations in filed answers. Review evidence across the collection with the installed on-device model.
+- **Consequences:** A personal vault can be read or edited as Markdown. Local image analysis, answer rendering and Git revisions operate inside the offline workflow. Mounted project pages are cataloged in memory. A saved revision contains the personal wiki layers.

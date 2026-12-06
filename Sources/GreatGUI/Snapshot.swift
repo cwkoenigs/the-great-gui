@@ -69,6 +69,16 @@ enum Snapshot {
         tools.toolsCheckedAt = Date().addingTimeInterval(-3 * 3600)
         out.append(Screen(name: "tools", model: tools))
 
+        let notes = try model()
+        notes.destination = .wiki
+        let vault = notes.wiki.vault
+        try vault.commit([WikiPage(title: "Field notes", body: "# Field notes\n\nThe first seedlings appeared in the [[Kitchen garden]]."),
+                          WikiPage(title: "Kitchen garden", body: "# Kitchen garden\n\nBasil and parsley grow by the south window.")],
+                         basedOn: vault.load(), operation: "create", detail: "Garden notes")
+        notes.wiki.reload()
+        notes.wiki.open("Kitchen garden")
+        out.append(Screen(name: "notes", model: notes))
+
         let scaffolds = try model()
         scaffolds.destination = .scaffolds
         let preview = scaffolds.scaffoldPreview
@@ -151,7 +161,7 @@ enum Snapshot {
         }
         return AppModel(registryURL: registry, teamURL: tmp.appendingPathComponent("team/commands.toml"), store: store,
                         secrets: SecretStore(service: "com.cwkoenigs.the-great-gui.snapshot"), scheduler: inertScheduler(in: tmp), watch: false, preferences: preferences,
-                        docsCache: tmp.appendingPathComponent("docs-cache"))
+                        docsCache: tmp.appendingPathComponent("docs-cache"), wikiRoot: tmp.appendingPathComponent("Notes"))
     }
 
     /// A model reconciles schedules on load. Snapshots keep agent files and simulated launchd

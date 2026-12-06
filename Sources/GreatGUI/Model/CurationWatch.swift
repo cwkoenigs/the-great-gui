@@ -34,6 +34,21 @@ final class CurationWatch {
         restart()
     }
 
+    func migrateRegistrations(from old: String, to workspace: String) {
+        let oldDirectory = URL(fileURLWithPath: old).appending(path: "repos").standardizedFileURL
+        var migrated = false
+        for (id, project) in projects {
+            let file = URL(fileURLWithPath: id)
+            guard file.deletingLastPathComponent().standardizedFileURL.path == oldDirectory.path else { continue }
+            let target = URL(fileURLWithPath: workspace).appending(path: "repos/" + file.lastPathComponent).path
+            if projects[target] == nil { projects[target] = project }
+            projects[id] = nil
+            status[id] = nil
+            migrated = true
+        }
+        if migrated { save(); restart() }
+    }
+
     func isWatching(_ id: String) -> Bool { projects[id] != nil }
 
     func stopIfMoved(_ id: String, to folder: String) {

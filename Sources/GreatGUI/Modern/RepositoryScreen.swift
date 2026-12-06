@@ -18,7 +18,7 @@ struct RepositoryScreen: View {
             Button("Register Repository…") { library.beginRegistration() }.primaryButton(palette)
                 .disabled(library.busy || library.session != nil || library.catalog == nil)
         } help: {
-            Text("Register a local Git checkout in canon. Browse its Markdown, capture records, and incoming and outgoing connections. Refresh reads the current checkouts again.")
+            Text("Register a local Git checkout in your local wiki. Browse its Markdown, capture records, and incoming and outgoing connections. Refresh reads the current checkouts again.")
             Text("Terminal opens a login shell in the selected checkout. Type codex there to work in that repository.")
         } content: {
             VStack(alignment: .leading, spacing: 12) {
@@ -41,6 +41,10 @@ struct RepositoryScreen: View {
                         }
                         if library.session == nil, let entry = library.entry {
                             Spacer()
+                            Button("Open in Wiki") {
+                                app.destination = .wiki
+                                Task { await app.wiki.mountProject(entry.name) }
+                            }.secondaryButton(palette).disabled(app.wiki.editing || app.wiki.busy || library.busy)
                             Button("Resume Project") {
                                 app.docs.openSource("repositories/repo-" + entry.name + "/overview/", fragment: "resume-project")
                                 app.destination = .docs
@@ -113,7 +117,7 @@ struct RepositoryScreen: View {
                     }
                     Toggle(library.vercelDetected ? "Vercel detected · Review Infra Details setup" : "Review Vercel Infra Details setup",
                            isOn: $library.reviewVercel)
-                    Text("Register saves a local canon registry entry for review. This Mac remembers the checkout folder.")
+                    Text("Register saves an entry in your local project wiki. This Mac remembers the checkout folder.")
                         .font(.callout).foregroundStyle(palette.muted)
                 }
                 if let error = library.sheetError { Text(verbatim: error).foregroundStyle(palette.err) }
@@ -167,10 +171,10 @@ struct RepositoryScreen: View {
                 Text("What would someone need to know next time? Capture a lesson, or record why you chose one approach over another.")
             }
             if pending == 0 && head == nil {
-                Text("Capture saves a local draft. Use Flush Drafts when you’re ready to share it for review.").foregroundStyle(palette.muted)
+                Text("Capture saves a local draft. Use File Drafts in Wiki when you’re ready to keep it.").foregroundStyle(palette.muted)
             }
             if pending > 0 {
-                Text("\(pending) local draft\(pending == 1 ? "" : "s") waiting. Choose Flush Drafts to review and propose sharing.")
+                Text("\(pending) local draft\(pending == 1 ? "" : "s") waiting. Choose File Drafts in Wiki to review them.")
             }
             if watching && watch.status[id] == nil {
                 Text("Waiting for a readable checkout.").foregroundStyle(palette.muted)
@@ -181,7 +185,7 @@ struct RepositoryScreen: View {
                 }
                 Menu("More") {
                     Button("Set Up Vercel Infra Details…") { library.offerVercel() }
-                    ForEach([RepositoryLibrary.Action.changelog, .insight], id: \.self) { action in
+                    ForEach([RepositoryLibrary.Action.changelog, .insight, .share], id: \.self) { action in
                         Button(action.title) { library.startCuration(action) }
                     }
                 }.fixedSize()
@@ -268,7 +272,7 @@ struct RepositoryScreen: View {
                     .foregroundStyle(palette.muted)
             }
         }
-        .onAppear { docs.openCanon() }
+        .onAppear { docs.openReader() }
         .task(id: docs.url) {
             guard docs.url != nil, !docs.building else { return }
             let modified = try? URL(fileURLWithPath: page.file).resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
@@ -294,7 +298,7 @@ struct RepositoryScreen: View {
                                 .disabled(library.busy || library.catalog?.entries.contains(where: { $0.name == peer }) != true)
                             Text(verbatim: edge.what).font(Palette.mono)
                             Text([edge.declared ? "Declared" : nil, edge.mentioned ? "Found in tracked files (\(edge.count))" : nil,
-                                  edge.indexed ? "Last canon index" : nil].compactMap { $0 }.joined(separator: " · "))
+                                  edge.indexed ? "Last project index" : nil].compactMap { $0 }.joined(separator: " · "))
                                 .font(.caption).foregroundStyle(palette.muted)
                             if !edge.where.isEmpty { Text(verbatim: edge.where.joined(separator: ", ")).font(.caption).textSelection(.enabled) }
                         }

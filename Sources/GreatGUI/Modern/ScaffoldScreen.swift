@@ -16,14 +16,14 @@ struct ScaffoldScreen: View {
             Button("Create Project…") { chooseParent(preview) }
                 .primaryButton(palette).disabled(!preview.canCreate)
         } help: {
-            Text("Choose a scaffold from your canon. Edit the example answers to see the files ds-next would write for your project. Previewing keeps the files in memory.")
+            Text("Choose a scaffold from your local wiki. Edit the example answers to see the files ds-next would write for your project. Previewing keeps the files in memory.")
         } content: {
             VStack(alignment: .leading, spacing: 14) {
                 if let message = preview.catalogError {
                     NoteLine(note: .init(ok: false, text: "Couldn’t load scaffolds", fix: message), palette: palette)
                 } else if let catalog = preview.catalog {
                     if catalog.scaffolds.isEmpty {
-                        Text("Your canon has no accepted scaffolds.").foregroundStyle(palette.muted)
+                        Text("Your wiki has no accepted scaffolds.").foregroundStyle(palette.muted)
                     } else {
                         Picker("Scaffold", selection: $preview.selectedID) {
                             ForEach(catalog.scaffolds) { item in

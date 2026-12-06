@@ -339,13 +339,13 @@ private struct ScaffoldEditorSheet: View {
     private var scopeDescription: String {
         switch (draft.action, draft.scope) {
         case (.remove, .project): return "Create Project will leave this file out of the new project."
-        case (.remove, .template): return "Removing this template from the local canon changes what future projects receive."
+        case (.remove, .template): return "Removing this template from the local wiki changes what future projects receive."
         case (.add, .project): return "Create Project will write this file with the contents below."
         case (.add, .template): return "Future projects will include this file. Use placeholders for values that vary by project."
         case (.edit, .project): return "Your edit will be written when you create this project."
-        case (.edit, .template): return "Saving updates the local canon template used by future projects. Keep placeholders for values that vary by project."
+        case (.edit, .template): return "Saving updates the local wiki template used by future projects. Keep placeholders for values that vary by project."
         case (.move, .project): return "Create Project will write this file at the new path."
-        case (.move, .template): return "Saving moves the local canon template. Future projects will use its new path."
+        case (.move, .template): return "Saving moves the local wiki template. Future projects will use its new path."
         }
     }
 }

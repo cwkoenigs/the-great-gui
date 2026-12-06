@@ -9,11 +9,21 @@ struct GreatGUIApp: App {
     private let model: AppModel
 
     init() {
-        MainActor.assumeIsolated {
+        model = MainActor.assumeIsolated {
             CLI.runIfRequested()
             Snapshot.runIfRequested()
+            if CommandLine.arguments.contains("--wiki-window-replay") {
+                do {
+                    let fixture = try Snapshot.model(registry: "", preferences: UserDefaults(suiteName: UUID().uuidString)!)
+                    FileHandle.standardOutput.write(Data((fixture.wiki.vault.root.path + "\n").utf8))
+                    return fixture
+                } catch {
+                    FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
+                    exit(1)
+                }
+            }
+            return AppModel()
         }
-        model = MainActor.assumeIsolated { AppModel() }
     }
 
     var body: some Scene {
@@ -37,7 +47,13 @@ struct GreatGUIApp: App {
                     model.scratch.openHelper()
                 }.disabled(model.scratch.helper != nil)
                 Button("New Project") { model.destination = .newProject }.keyboardShortcut("n", modifiers: [.command, .shift])
-                Button("New Command…") { model.openNewCommand() }.keyboardShortcut("n")
+                Button("Open Wiki") { model.destination = .wiki }
+                if model.destination == .wiki {
+                    Button("New Page") { model.wiki.startNew() }.keyboardShortcut("n")
+                        .disabled(model.wiki.editing || model.wiki.busy)
+                } else {
+                    Button("New Command…") { model.openNewCommand() }.keyboardShortcut("n")
+                }
                 Button("Edit Command…") { model.editSelected() }.keyboardShortcut("e").disabled(model.selectedCommand == nil)
                 Button("Delete Command…") { model.deleteSelected() }.keyboardShortcut(.delete, modifiers: .command).disabled(model.selectedCommand == nil)
                 Button(model.selected.map(model.isPaused) == true ? "Resume Schedule" : "Pause Schedule") { model.togglePauseSelected() }

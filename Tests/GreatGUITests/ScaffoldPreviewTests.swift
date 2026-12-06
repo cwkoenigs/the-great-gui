@@ -39,11 +39,14 @@ final class ScaffoldPreviewTests: XCTestCase {
 
     @MainActor
     func testMoveInAProjectAndItsTemplate() async throws {
-        let canonPath = try disposableCanonPath()
+        let importRoot = try disposableCanonPath()
         let parent = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: parent) }
-        let preview = ScaffoldPreview()
+        let workspace = ProjectWorkspace(wikiRoot: parent.appending(path: "Notes"))
+        XCTAssertNotEqual(workspace.root.path, importRoot)
+        let canonPath = workspace.root.path
+        let preview = ScaffoldPreview(workspace: workspace)
         await preview.loadCatalog()
         preview.selectedID = "python-cli"
         preview.answers = ["name": "first-project", "purpose": "Review file moves.", "owner": "Example team"]
@@ -124,12 +127,15 @@ final class ScaffoldPreviewTests: XCTestCase {
 
     @MainActor
     func testFileListChangesInProjectAndReusableScaffold() async throws {
-        let canonPath = try disposableCanonPath()
+        let importRoot = try disposableCanonPath()
         let fm = FileManager.default
         let parent = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try fm.createDirectory(at: parent, withIntermediateDirectories: false)
         defer { try? fm.removeItem(at: parent) }
-        let preview = ScaffoldPreview()
+        let workspace = ProjectWorkspace(wikiRoot: parent.appending(path: "Notes"))
+        XCTAssertNotEqual(workspace.root.path, importRoot)
+        let canonPath = workspace.root.path
+        let preview = ScaffoldPreview(workspace: workspace)
         await preview.loadCatalog()
         preview.selectedID = "python-cli"
         preview.answers = ["name": "first-example", "purpose": "Test file lists.", "owner": "Example team"]
@@ -227,12 +233,15 @@ final class ScaffoldPreviewTests: XCTestCase {
 
     @MainActor
     func testLocalTemplateAndProjectEditsHaveSeparateDestinations() async throws {
-        let canonPath = try disposableCanonPath()
+        let importRoot = try disposableCanonPath()
         let fm = FileManager.default
         let parent = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try fm.createDirectory(at: parent, withIntermediateDirectories: false)
         defer { try? fm.removeItem(at: parent) }
-        let preview = ScaffoldPreview()
+        let workspace = ProjectWorkspace(wikiRoot: parent.appending(path: "Notes"))
+        XCTAssertNotEqual(workspace.root.path, importRoot)
+        let canonPath = workspace.root.path
+        let preview = ScaffoldPreview(workspace: workspace)
         await preview.loadCatalog()
         preview.selectedID = "python-cli"
         preview.answers = ["name": "first-example", "purpose": "Collect examples.", "owner": "Example team"]

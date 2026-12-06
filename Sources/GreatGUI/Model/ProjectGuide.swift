@@ -15,6 +15,8 @@ private final class GuideEditDirectory {
 
 @MainActor @Observable
 final class ProjectGuide {
+    let workspace: ProjectWorkspace
+    init(workspace: ProjectWorkspace = .init()) { self.workspace = workspace }
     struct Event: Decodable {
         let files: [ScaffoldPreview.File]?
         let selection: String?
@@ -68,7 +70,7 @@ final class ProjectGuide {
         let home = FileManager.default.homeDirectoryForCurrentUser
         let developer = home.appendingPathComponent("Developer", isDirectory: true)
         let cwd = parent ?? (FileManager.default.isReadableFile(atPath: developer.path) ? developer : home)
-        var environment = DocsBuild.toolEnvironment()
+        var environment = workspace.environment()
         do {
             let folder = try GuideEditDirectory()
             directory = folder
@@ -178,7 +180,7 @@ final class ProjectGuide {
         let original = draft
         var updated = original
         try change(&updated)
-        try await ScaffoldCommand.validateProjectEdits(updated, for: input)
+        try await ScaffoldCommand.validateProjectEdits(updated, for: input, workspace: workspace)
         guard current == revision, input == editRequest, draft == original else { throw ProjectFileEdits.stale }
         try publish(updated, blocked: editorOpen)
         draft = updated
@@ -217,12 +219,12 @@ final class ProjectGuide {
                               moving: (file: ScaffoldPreview.File, path: String)? = nil) async throws {
         guard editingAvailable, input == editRequest else { throw ProjectFileEdits.stale }
         let current = revision
-        let identity = try await ScaffoldCommand.saveTemplate(input, edit: edit)
+        let identity = try await ScaffoldCommand.saveTemplate(input, edit: edit, workspace: workspace)
         onTemplateSaved?(identity)
         let refreshed = ScaffoldPreview.Request(scaffold: identity, answers: input.answers)
         do {
-            let result: ScaffoldPreview.Result = try await Task.detached {
-                try ScaffoldCommand.read(.preview, body: JSONEncoder().encode(refreshed))
+            let result: ScaffoldPreview.Result = try await Task.detached { [workspace] in
+                try ScaffoldCommand.read(.preview, body: JSONEncoder().encode(refreshed), workspace: workspace)
             }.value
             guard current == revision, input == editRequest, result.scaffold == identity else { throw ProjectFileEdits.stale }
             if let moving {

@@ -132,7 +132,7 @@ Private URLs use your configured Git credentials or SSH key.
 
 ## The window
 
-A sidebar of groups and the library (Scheduled, Team once joined, Tools, Terminal, Secrets, History). Beside it,
+A sidebar of groups and the library (Wiki, Scheduled, Team once joined, Tools, Terminal, Secrets, History). Beside it,
 either the commands with the selected one's detail, or one full-width screen. The detail has the name
 with Run (⌘↩), Stop (⌘.) and Edit (⌘E) beside it, the run line, a field per parameter, and tabs between
 the output, the embedded terminal, that command's history and, when it is scheduled, its log. A row in
@@ -193,7 +193,7 @@ when available. You can leave the screen and return to the same terminal session
 
 Open **Library → Scaffolds** and choose a scaffold. The example project details give you a
 first preview. Change the name, purpose or owner to see the files for your own project, then
-select a file to read its contents. **Refresh** reloads the catalog from your configured canon.
+select a file to read its contents. **Refresh** reloads the catalog from your local project wiki.
 
 Select a file in either viewer to see its editing options.
 
@@ -203,15 +203,14 @@ Select a file in either viewer to see its editing options.
 - **Edit scaffold template…** opens the source for a starter file, such as the Python CLI’s
   `src/<package>/cli.py`. Keep placeholders such as `{{package}}` for values that each new
   project supplies. **Save scaffold template** updates the template, its version and the
-  index in your local canon checkout. Future projects use it immediately. Sharing that change
-  with teammates goes through your usual canon review and publish workflow.
+  index under `Notes/Projects/`. Future projects on this Mac use the updated version.
 
 Files generated directly by ds-next, including `README.md`, offer project editing.
 ds-next maintains the manifest and interview records.
 
 Use **Add File…** above the tree to create a text file, or select a file and choose
 **Remove File…**. Choose **This project** to change the files that will go into its first
-commit. Choose **Reusable scaffold** to update the starter files in your local canon.
+commit. Choose **Reusable scaffold** to update the starter files in your local wiki.
 For a project file, enter its relative path, such as `docs/notes.md`. A reusable Python
 template can use `src/__package__/helpers.py` so each project gets its own package path.
 Review the path and scope in the sheet before confirming removal.
@@ -231,9 +230,47 @@ The native preview keeps project edits in memory. The guided terminal uses a pri
 temporary folder to pass edits to ds-next for the current session. File editing requires
 a local ds-next with `new --json --save-template` support.
 
-### Read the knowledge base
+### Keep an offline wiki
 
-Choose **Library → Docs**. Under **Repositories** in the reader, select a registered repo to
+Choose **Wiki** at the top of **Library** in the sidebar, or use **Commands → Open Wiki**. Create a page, type Markdown, and press **Save page** (⌘S).
+Use **Search wiki** in the toolbar to find titles and text. Click a `[[page title]]` to read it or create a missing
+page. `[[page title|display text]]` gives a link a shorter label. Each page lists its backlinks. **Graph** shows how the pages connect. Click a title to open it.
+
+1. In **Sources**, import a local document, PDF with selectable text, data file, or image. For an illustrated Markdown document, **Import image attachment** stores each image in `raw/assets/`. Reference it with `![caption](assets/name.png)`. The reader extracts text and image labels on this Mac.
+2. Choose **Review takeaways**. Enter questions or guidance and choose **Discuss feedback** as often as needed. **File into wiki** creates the source page, reconciles affected entities and concepts with earlier evidence, and revises the overview. You can follow source citations back to the immutable originals. Handwritten text outside the managed synthesis stays in the page.
+3. In **Ask**, enter a question and choose Markdown, comparison table, slide deck, chart, or canvas. The model reads the categorized index, opens the selected pages, and cites its evidence. Charts use quoted measurements, and slide decks are Marp Markdown. **Save answer as page** files the result for later questions.
+4. In **Review**, choose **Review wiki** to check broken links, orphans, missing cross-references, contradictions, superseded claims, missing concept pages, and gaps worth investigating. The model suggests follow-up questions and sources. You can cancel a long review.
+5. **Wiki files** shows the categorized index, chronological activity, editable conventions, and saved revisions. In **Schema**, edit the conventions or ask the on-device model to suggest wording, then save the draft. **Revisions → Save local revision** records the raw files, schema and wiki in a local Git repository at `.history.git`. Ordinary Git tools can read its history, including `git --git-dir=.history.git log` from the vault.
+
+The workflow follows [Karpathy’s LLM Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f).
+
+The vault is `~/Library/Application Support/the-great-gui/Notes/`. It contains the original
+files in `raw/`, UTF-8 pages in `wiki/`, and instructions in `SCHEMA.md`. The app maintains
+`wiki/index.md` and `wiki/log.md`. Each page uses its filename as its title. Page names are
+unique within this vault. **Project library → Project guidance** opens the imported standards.
+Choose **Repositories → Open in Wiki** to search a checkout, follow links, inspect backlinks
+and ask the on-device model about its Markdown alongside your notes. The checkout owns its
+documents. Use **Project library → Refresh project pages** to pick up changes from an editor.
+
+`Notes/Projects/` holds registrations, scaffold templates, guidance, and filed captures.
+The first project tool copies the existing knowledge library once. It retains scaffold versions,
+checkout mappings, watches, and the last repository selection. Later template edits and
+registrations are local to the wiki. A fresh Mac starts with a Python CLI scaffold. The project
+tools require the matching wiki-aware version of `ds-next`. To use a different local vault,
+set `GREAT_GUI_WIKI_ROOT`. Set `DS_WIKI_IMPORT` before first use to import a specific library.
+
+The wiki uses native rendering and local file reads. Remote images and URLs stay inert.
+Editing, search, backlinks and link checks work without a language model. Synthesis, questions
+and content review use Apple’s on-device model when it is available. The wiki has no cloud provider,
+automatic sync or download step. Other Great GUI screens retain their existing network behavior.
+
+With the on-device model ready, run `scripts/test-wiki-offline.sh` to replay ingest, query,
+filing and lint with network access denied. The native window replay uses a disposable vault
+and macOS accessibility actions.
+
+### Read repository documentation
+
+Choose **Library → Repositories**, select a project and click **Resume Project**. Under **Repositories** in the reader, select a registered repo to
 read its Markdown, captures and connections. In a narrow window, the menu opens the
 sidebar and **On this page** lists the article’s headings. Use the breadcrumbs above
 the article to return to its repository or the full repository list.
@@ -259,14 +296,13 @@ browser tab to pick up a palette change.
 
 Open **Library → Repositories → Register Repository…**, paste a folder path or Git URL,
 or use **Choose Folder…**. Continue and confirm the registry name and group/project. Great GUI reads the project path from the
-Git origin when available. Registration creates a local entry in the configured canon checkout
-under `repos/`. You can share that entry through your usual canon review process. Great GUI
-remembers the checkout folder on this Mac.
+Git origin when available. Registration creates a local entry in the local wiki
+under `Projects/repos/`. Great GUI remembers the checkout folder on this Mac.
 
 **Resume Project** opens the selected repository’s Docs overview at its handoff. It shows what was last verified, the deployment check for the chosen environment, and the next step from `docs/HANDOFF.md`. Repositories remembers your last selection. See [the handoff format](docs/repository-infrastructure.md#resume-project).
 
 Select the repository, open **Docs**, and click a Markdown file to read it in the same
-Docusaurus reader as Library → Docs. Filter by any part of the file’s relative path.
+Docusaurus reader as the project overview. Filter by any part of the file’s relative path.
 The list includes Markdown at any folder depth and skips hidden folders, dependencies,
 and build output. **Back to Files** returns to your filtered list.
 
@@ -281,7 +317,7 @@ selected to see the hostname and environment page. **Enable Infra Details** chec
 the live deployment and schedules a check every five minutes on this Mac. For an
 existing repository, open **Curate this project → More → Set Up Vercel Infra Details**.
 
-**Captures** lists local drafts, flushed copies, and matching records in the configured knowledge checkout. **Connections**
+**Captures** lists local drafts, flushed copies, and matching records filed in the local wiki. **Connections**
 shows what the repository uses and who uses it, with manifest declarations and tracked
 file references. Select a peer to follow a connection. **Refresh** rereads the checkouts.
 Repositories without a ds manifest can register and display their docs immediately.
@@ -290,11 +326,13 @@ Choose **Terminal** in the repository tabs to open a login shell at its register
 Type `codex` to start working there. Each checkout keeps its shell and scrollback while you
 switch repositories or read docs. After `exit`, **New Shell** starts at the checkout root again.
 
-Choose **Capture**, **Record Decision**, or **Flush Drafts** beneath the selected repository.
-The embedded ds-next terminal runs the team skill in that checkout. Type what you learned or
-decided and press Return. Flush Drafts lists the local drafts first. Press Return to start the
-team’s review and follow the prompts to open a pull or merge request. **More** includes changelog
-entries and proposed shared guidance. End the session to refresh the repo’s docs or captures.
+**Capture** saves a draft in the checkout. **Record Decision** appends to its decisions file.
+**File Drafts in Wiki** shows pending drafts and files the ones reviewed together when you confirm.
+It keeps an archived copy under `.ds/captures/flushed/`. **More** includes local changelog
+and guidance entries. To send pending drafts through the existing team review workflow,
+choose **More → Share Drafts for Team Review…** and follow its prompts. That action uses
+the configured provider and team Git destination. Personal wiki pages stay outside the Docs
+and team review indexes.
 
 Turn on **Watch this project** in **Curate this project** for reminders on this Mac. While Great GUI
 is running it checks the checkout’s current Git commit and local draft count every 30 seconds,
@@ -316,7 +354,7 @@ to the selected provider. If those excerpts leave a gap, the provider can reques
 more searches across the full text of the indexed repository docs. Citation buttons open the
 source in the reader and jump to the matching section when available. Follow-ups stay
 in the current app session and only go to the provider that answered them. Use a signed-in
-CLI for that provider and a `ds-next` build that includes `ask-canon`.
+CLI for that provider and a `ds-next` build that includes `ask-docs`.
 
 From Docs home, ask “What calls `buildReport` in reports?” or ask about a function on the
 current repository page. Codex and Cortex can request a direct caller lookup through the

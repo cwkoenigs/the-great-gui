@@ -43,7 +43,7 @@ final class AppModel {
         case scheduled
         case team
         case tools
-        case docs
+        case docs, wiki
         case repositories
         case scaffolds
         case newProject
@@ -66,8 +66,9 @@ final class AppModel {
     private(set) var loginShells: [ShellLocation: RunState] = [:]
     let repositories: RepositoryLibrary
     let docs: DocsLibrary
-    let scaffoldPreview = ScaffoldPreview()
-    let projectGuide = ProjectGuide()
+    let wiki: WikiLibrary
+    let scaffoldPreview: ScaffoldPreview
+    let projectGuide: ProjectGuide
     private let preferences: UserDefaults
     private var snowflakeProfileKey: String { "snowflakeProfile:\(registryURL.standardizedFileURL.path)" }
     static let snowflakeProfileVariable = "SNOWFLAKE_DEFAULT_CONNECTION_NAME"
@@ -98,6 +99,12 @@ final class AppModel {
         var shell = RunState(name: "Terminal", run: "", cwd: location.directory,
                              interactive: true, env: terminalEnvironment)
         if case .checkout(let folder) = location {
+            let project = projectGuide.workspace.environment().filter { ["DS_PROJECT_WORKSPACE", "DS_WIKI_IMPORT", "DS_CANON", "DS_CANON_PULL"].contains($0.key) }
+            shell.env.merge(project) { _, new in new }
+            shell.env["DS_WIKI_READ_ONLY_TEAM"] = teamDirectory.path
+            if let name = repositories.catalog?.entries.first(where: { $0.folder == folder })?.name {
+                shell.env["DS_WIKI_REPOSITORY"] = name
+            }
             let git = URL(fileURLWithPath: folder).appendingPathComponent(".git")
             guard folder.hasPrefix("/"), FileManager.default.fileExists(atPath: git.path) else {
                 shell.status = .failed(what: "Local checkout unavailable.", fix: "Use Register Repository… to locate it.")
@@ -149,7 +156,7 @@ final class AppModel {
 
     /// Run the selected command with the detail's parameter values (Run, ⌘↩).
     func runSelected() {
-        guard destination != .terminal, destination != .repositories, destination != .docs, destination != .scaffolds, destination != .newProject else { return }
+        guard destination != .terminal, destination != .wiki, destination != .repositories, destination != .docs, destination != .scaffolds, destination != .newProject else { return }
         if destination == .recordCommands {
             scratch.submit()
             return
@@ -339,11 +346,16 @@ final class AppModel {
 
     init(registryURL: URL = Registry.defaultURL(), teamURL: URL? = nil, store: HistoryStore = HistoryStore(),
          secrets: SecretStore = SecretStore(), scheduler: Scheduler? = nil, watch: Bool = true,
-         preferences: UserDefaults = .standard, docsCache: URL = DocsBuild.cacheDirectory()) {
+         preferences: UserDefaults = .standard, docsCache: URL = DocsBuild.cacheDirectory(),
+         wikiRoot: URL = WikiVault.defaultRoot) {
         self.registryURL = registryURL
         self.preferences = preferences
-        docs = DocsLibrary(cache: docsCache, preferences: preferences)
-        repositories = RepositoryLibrary(preferences: preferences,
+        let workspace = ProjectWorkspace(wikiRoot: wikiRoot)
+        wiki = WikiLibrary(root: wikiRoot)
+        scaffoldPreview = ScaffoldPreview(workspace: workspace)
+        projectGuide = ProjectGuide(workspace: workspace)
+        docs = DocsLibrary(cache: docsCache, preferences: preferences, workspace: workspace)
+        repositories = RepositoryLibrary(preferences: preferences, workspace: workspace,
                                          teamDirectory: (teamURL ?? Registry.teamURL(for: registryURL)).deletingLastPathComponent())
         self.teamURL = teamURL ?? Registry.teamURL(for: registryURL)
         self.watching = watch
@@ -353,6 +365,7 @@ final class AppModel {
         self.scheduler = scheduler ?? Scheduler(program: Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0]), registryURL: registryURL)
         self.history = store.load()
         snowflakeProfile = preferences.string(forKey: snowflakeProfileKey) ?? ""
+        wiki.readProject = { [repositories] name in try await repositories.wikiPages(for: name) }
         repositories.onKnowledgeChanged = { [weak docs] in docs?.repositoryChanged() }
         projectGuide.onTemplateSaved = { [weak scaffoldPreview] in scaffoldPreview?.templateDidChange($0) }
         reload()
@@ -379,7 +392,7 @@ final class AppModel {
 
     var commands: [Command] { registry?.filtered(filter) ?? [] }
     var selectedCommand: Command? {
-        guard destination != .repositories, destination != .scaffolds, destination != .newProject else { return nil }
+        guard destination != .wiki, destination != .repositories, destination != .scaffolds, destination != .newProject else { return nil }
         return selected.flatMap { name in registry?.command(named: name) }
     }
     var groups: [String] { registry?.groups ?? [] }

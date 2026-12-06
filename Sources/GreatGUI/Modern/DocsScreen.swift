@@ -32,7 +32,7 @@ struct DocsScreen: View {
                 Button { docs.openInBrowser() } label: { Label("Open in Browser", systemImage: "arrow.up.right.square") }
                     .secondaryButton(palette)
             } else if docs.section == .reader {
-                Button { docs.openCanon() } label: { Label("Open Docs", systemImage: "book") }
+                Button { docs.openReader() } label: { Label("Open Docs", systemImage: "book") }
                     .primaryButton(palette)
                     .disabled(docs.opening || docs.building)
             }

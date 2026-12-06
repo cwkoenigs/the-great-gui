@@ -19,8 +19,12 @@ struct ModernWindow: View {
         } detail: {
             MainColumn()
         }
-        .searchable(text: $model.filter, placement: .toolbar, prompt: "Filter commands")
-        .onSubmit(of: .search) { model.runSelected() }
+        .searchable(text: model.destination == .wiki ? wikiSearch : $model.filter, placement: .toolbar,
+                    prompt: model.destination == .wiki ? "Search wiki" : "Filter commands")
+        .onSubmit(of: .search) {
+            if model.destination == .wiki, let first = model.wiki.matches.first { model.wiki.open(first.title) }
+            else { model.runSelected() }
+        }
         .sheet(isPresented: newCommandOpen) { NewCommandSheet() }
         .sheet(isPresented: $model.secretSheetOpen) { SecretSheet() }
         .sheet(isPresented: $model.fileSheetOpen) { FileSheet() }
@@ -42,6 +46,13 @@ struct ModernWindow: View {
         .tint(palette.tint)
         .preferredColorScheme(Palette.colorScheme(appearance))
         .onChange(of: model.filter) { model.clampSelection() }
+    }
+
+    private var wikiSearch: Binding<String> {
+        Binding(get: { model.wiki.search }, set: { text in
+            model.wiki.search = text
+            if !text.isEmpty && !model.wiki.editing { model.wiki.tab = .pages }
+        })
     }
 
     private var newCommandOpen: Binding<Bool> {
@@ -94,13 +105,13 @@ private struct Sidebar: View {
                     row(.group(group), group, "folder", model.count(in: group), palette)
                 }
                 heading("Library", palette).padding(.top, 14)
+                row(.wiki, "Wiki", "book.pages", 0, palette)
                 row(.scheduled, "Scheduled", "calendar.badge.clock", model.scheduled.count, palette)
                 if model.teamStatus.joined { row(.team, "Team", "person.2", model.teamCommandCount, palette) }
                 row(.tools, "Tools", "shippingbox", model.toolsAttention, palette, attention: model.toolsAttention > 0)
                 row(.newProject, "New Project", "folder.badge.plus", 0, palette)
                 row(.scaffolds, "Scaffolds", "folder.badge.gearshape", 0, palette)
                 row(.repositories, "Repositories", "books.vertical", model.repositories.curationWatch.pendingCount, palette)
-                row(.docs, "Docs", "book", 0, palette)
                 row(.terminal, "Terminal", "terminal", 0, palette)
                 row(.secrets, "Secrets", "key", 0, palette)
                 row(.history, "History", "clock", model.history.count, palette)
@@ -113,7 +124,7 @@ private struct Sidebar: View {
             model.helpOpen = false
             if d == .secrets { model.refreshSecrets() }
             if d == .tools { model.refreshTools() }
-            if d != .secrets, d != .tools, d != .docs, d != .repositories, d != .scaffolds, d != .newProject, d != .history { model.clampSelection() }
+            if d != .secrets, d != .tools, d != .docs, d != .wiki, d != .repositories, d != .scaffolds, d != .newProject, d != .history { model.clampSelection() }
         }
     }
 
@@ -211,6 +222,7 @@ private struct MainColumn: View {
             case .newProject: ProjectGuideScreen()
             case .scaffolds: ScaffoldScreen()
             case .repositories: RepositoryScreen()
+            case .wiki: WikiScreen(library: model.wiki)
             case .docs: DocsScreen()
             case .terminal: TerminalScreen()
             case .recordCommands: CommandRecorderScreen()
@@ -245,7 +257,8 @@ private struct MainColumn: View {
         case .newProject: "New Project"
         case .scaffolds: "Scaffolds"
         case .repositories: "Repositories"
-        case .docs: "Docs"
+        case .wiki: "Wiki"
+        case .docs: "Repository Docs"
         case .terminal: "Terminal"
         case .recordCommands: "Record Commands"
         case .secrets: "Secrets"

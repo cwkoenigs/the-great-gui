@@ -5,6 +5,8 @@ import Observation
 /// answer under a new name, scaffold version or purpose.
 @MainActor @Observable
 final class ScaffoldPreview {
+    let workspace: ProjectWorkspace
+    init(workspace: ProjectWorkspace = .init()) { self.workspace = workspace }
     struct Identity: Codable, Equatable {
         let id: String
         let version: Int
@@ -156,7 +158,7 @@ final class ScaffoldPreview {
 
     private func applyValidated(_ updated: ProjectFileEdits, replacing before: ProjectFileEdits, selecting path: String,
                                 for input: Request) async throws {
-        try await ScaffoldCommand.validateProjectEdits(updated, for: input)
+        try await ScaffoldCommand.validateProjectEdits(updated, for: input, workspace: workspace)
         guard fileStructureAvailable, input == editRequest, before == draft else { throw ProjectFileEdits.stale }
         drafts[selectedID] = updated
         selectedPath = path
@@ -191,7 +193,7 @@ final class ScaffoldPreview {
 
     private func changeTemplate(_ edit: FileEdit, for input: Request, moving file: File? = nil) async throws {
         guard editingAvailable, input == editRequest else { throw ProjectFileEdits.stale }
-        let identity = try await ScaffoldCommand.saveTemplate(input, edit: edit)
+        let identity = try await ScaffoldCommand.saveTemplate(input, edit: edit, workspace: workspace)
         templateDidChange(identity)
         lastCreation = nil
         let refreshed = Request(scaffold: identity, answers: input.answers)
@@ -228,8 +230,8 @@ final class ScaffoldPreview {
         let creationRequest = change
         let note: AppModel.Note
         do {
-            note = try await Task.detached(priority: .userInitiated) {
-                try ScaffoldCommand.create(creationRequest, in: parent, destination: destination)
+            note = try await Task.detached(priority: .userInitiated) { [workspace] in
+                try ScaffoldCommand.create(creationRequest, in: parent, destination: destination, workspace: workspace)
             }.value
         } catch {
             note = .init(ok: false, text: "Couldn’t confirm project creation",
@@ -247,8 +249,8 @@ final class ScaffoldPreview {
         catalogError = nil
         finished = nil
         do {
-            let value: Catalog = try await Task.detached {
-                try ScaffoldCommand.read(.catalog, body: nil)
+            let value: Catalog = try await Task.detached { [workspace] in
+                try ScaffoldCommand.read(.catalog, body: nil, workspace: workspace)
             }.value
             guard Set(value.questions.map(\.key)).count == value.questions.count,
                   Set(value.scaffolds.map(\.id)).count == value.scaffolds.count else {
@@ -273,8 +275,8 @@ final class ScaffoldPreview {
         do {
             // Typing a project name should result in one render after the edit settles.
             try await Task.sleep(for: .milliseconds(300))
-            let result: Result = try await Task.detached {
-                try ScaffoldCommand.read(.preview, body: JSONEncoder().encode(input))
+            let result: Result = try await Task.detached { [workspace] in
+                try ScaffoldCommand.read(.preview, body: JSONEncoder().encode(input), workspace: workspace)
             }.value
             guard !Task.isCancelled, input == request else { return }
             guard result.scaffold == input.scaffold else {
@@ -319,14 +321,14 @@ enum ScaffoldCommand: String {
         let error: Problem?
     }
 
-    static func read<T: Decodable>(_ operation: Self, body: Data?) throws -> T {
+    static func read<T: Decodable>(_ operation: Self, body: Data?, workspace: ProjectWorkspace = .init()) throws -> T {
         let arguments: [String]
         switch operation {
         case .catalog: arguments = ["scaffolds", "--json"]
         case .preview: arguments = ["new", "--json", "--preview"]
         case .saveSource: arguments = ["new", "--json", "--save-template"]
         }
-        let (status, line) = try DSNextCommand.run(arguments, body: body, deadline: 30)
+        let (status, line) = try DSNextCommand.run(arguments, body: body, deadline: 30, workspace: workspace)
         let decoder = JSONDecoder()
         guard let reply = try? decoder.decode(Envelope.self, from: line), reply.contract == 1, reply.op == operation.rawValue else {
             throw DocsBuild.Failure(message: "Install or update ds-next with scaffold preview support, then refresh.")
@@ -337,22 +339,22 @@ enum ScaffoldCommand: String {
         return try decoder.decode(T.self, from: line)
     }
 
-    static func validateProjectEdits(_ edits: ProjectFileEdits, for input: ScaffoldPreview.Request) async throws {
+    static func validateProjectEdits(_ edits: ProjectFileEdits, for input: ScaffoldPreview.Request, workspace: ProjectWorkspace = .init()) async throws {
         var candidate = input
         candidate.edits = edits.requestEdits
         let body = try JSONEncoder().encode(candidate)
         let result: ScaffoldPreview.Result = try await Task.detached {
-            try read(.preview, body: body)
+            try read(.preview, body: body, workspace: workspace)
         }.value
         guard result.scaffold == input.scaffold, result.file_operations == true else { throw ProjectFileEdits.stale }
     }
 
-    static func saveTemplate(_ input: ScaffoldPreview.Request, edit: FileEdit) async throws -> ScaffoldPreview.Identity {
+    static func saveTemplate(_ input: ScaffoldPreview.Request, edit: FileEdit, workspace: ProjectWorkspace = .init()) async throws -> ScaffoldPreview.Identity {
         struct Reply: Decodable { let scaffold: ScaffoldPreview.Identity }
         return try await Task.detached(priority: .userInitiated) {
             var request = input
             request.template_edits = [edit]
-            let reply: Reply = try read(.saveSource, body: JSONEncoder().encode(request))
+            let reply: Reply = try read(.saveSource, body: JSONEncoder().encode(request), workspace: workspace)
             guard reply.scaffold.id == input.scaffold.id else { throw ProjectFileEdits.stale }
             return reply.scaffold
         }.value
@@ -370,9 +372,9 @@ enum ScaffoldCommand: String {
         let error: Problem?
     }
 
-    static func create(_ input: ScaffoldPreview.Request, in parent: URL, destination: URL) throws -> AppModel.Note {
+    static func create(_ input: ScaffoldPreview.Request, in parent: URL, destination: URL, workspace: ProjectWorkspace = .init()) throws -> AppModel.Note {
         let (status, line) = try DSNextCommand.run(["new", "--json", "--dir", parent.path],
-                                     body: JSONEncoder().encode(input), deadline: 120)
+                                     body: JSONEncoder().encode(input), deadline: 120, workspace: workspace)
         return try creationNote(line: line, status: status, input: input, destination: destination)
     }
 
@@ -401,11 +403,11 @@ enum ScaffoldCommand: String {
 }
 
 enum DSNextCommand {
-    static func run(_ arguments: [String], body: Data?, deadline: TimeInterval) throws -> (Int32, Data) {
+    static func run(_ arguments: [String], body: Data?, deadline: TimeInterval, workspace: ProjectWorkspace = .init()) throws -> (Int32, Data) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         process.arguments = ["ds-next"] + arguments
-        process.environment = DocsBuild.toolEnvironment()
+        process.environment = workspace.environment()
         process.currentDirectoryURL = FileManager.default.temporaryDirectory
         let output = Pipe(), input = Pipe()
         _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)

@@ -5,7 +5,7 @@ import Observation
 import Registry
 import Runner
 
-/// The local canon and team skills site. The last good build remains available while a new one runs.
+/// The local project wiki and team skills site. The last good build remains available while a new one runs.
 @MainActor @Observable
 final class DocsLibrary {
     private(set) var building = false
@@ -57,7 +57,7 @@ final class DocsLibrary {
     private var server: DocsServer?
 
     init(cache: URL = DocsBuild.cacheDirectory(),
-         preferences: UserDefaults = .standard,
+         preferences: UserDefaults = .standard, workspace: ProjectWorkspace = .init(),
          rebuild: (@Sendable (URL) throws -> Void)? = nil,
          openURL: @escaping (URL) -> Bool = { NSWorkspace.shared.open($0) }) {
         self.cache = cache
@@ -65,14 +65,14 @@ final class DocsLibrary {
         self.makeBuilder = {
             if let rebuild { return rebuild }
             let maps = DocsBuild.folderMaps(in: preferences)
-            return { cache in try DocsBuild.rebuild(in: cache, folderMaps: maps) }
+            return { cache in try DocsBuild.rebuild(in: cache, folderMaps: maps, workspace: workspace) }
         }
         let index = site.appendingPathComponent(".repository-sources.json")
         recentQuestions = RecentQuestions(preferences: preferences, library: cache.standardizedFileURL.path)
-        chat = DocsChat(recentQuestions: recentQuestions, preferences: preferences, run: { try DocsChat.request($0, $1, index: index) })
+        chat = DocsChat(recentQuestions: recentQuestions, preferences: preferences, run: { try DocsChat.request($0, $1, index: index, workspace: workspace) })
         let format = try? String(contentsOf: site.appending(path: ".ds-next-site"), encoding: .utf8)
         stale = rebuild == nil && (!FileManager.default.fileExists(atPath: index.path)
-            || format?.components(separatedBy: .newlines).contains("repository-overview: 5") != true)
+            || format?.components(separatedBy: .newlines).contains("wiki-projects: 1") != true)
         self.openURL = openURL
         builtAt = Self.buildDate(site)
         if rebuild == nil, let update = InternalApps.installed().updatedAt,
@@ -86,7 +86,7 @@ final class DocsLibrary {
 
     /// A reader owns this task. SwiftUI cancels it on exit and rechecks on return.
     func watchReader(catalog: () async throws -> RepositoryLibrary.Catalog, interval: Duration = .seconds(6)) async {
-        openCanon()
+        openReader()
         while !Task.isCancelled {
             await reconcileReader(catalog: catalog)
             do { try await Task.sleep(for: interval) } catch { return }
@@ -128,7 +128,7 @@ final class DocsLibrary {
         return index
     }
 
-    func openCanon() {
+    func openReader() {
         guard !opening else { return }
         if builtAt == nil || stale {
             build(openAfter: true)
@@ -155,7 +155,7 @@ final class DocsLibrary {
         sourcePath = path
         sourceFragment = fragment
         navigationRevision += 1
-        openCanon()
+        openReader()
     }
 
     func openCitation(_ source: DocsChat.Source, repositories: RepositoryLibrary) async {
@@ -230,7 +230,7 @@ final class DocsLibrary {
             if refreshAgain {
                 refreshAgain = false
                 build(openAfter: openAfter)
-            } else if openAfter, note?.ok == true { openCanon() }
+            } else if openAfter, note?.ok == true { openReader() }
         }
     }
 
@@ -295,7 +295,7 @@ enum DocsBuild {
     }
 
     /// Build outside any project, then publish the complete site without replacing a good build on failure.
-    static func rebuild(in cache: URL, command: String = "exec ds-next docs --out", folderMaps: [String: [String: String]] = [:]) throws {
+    static func rebuild(in cache: URL, command: String = "exec ds-next docs --out", folderMaps: [String: [String: String]] = [:], workspace: ProjectWorkspace = .init()) throws {
         let fm = FileManager.default
         let attributes: [FileAttributeKey: Any] = [.posixPermissions: 0o700]
         try fm.createDirectory(at: cache, withIntermediateDirectories: true, attributes: attributes)
@@ -316,7 +316,7 @@ enum DocsBuild {
         process.executableURL = URL(fileURLWithPath: ProcessRun.defaultShell())
         process.arguments = ["-lc", InternalApps.installed().loginCommand(command + " " + Registry.shellQuote(candidate.path))]
         process.currentDirectoryURL = staging
-        var environment = toolEnvironment()
+        var environment = workspace.environment()
         environment["DS_DOCS_REPOSITORY_FOLDERS"] = String(decoding: try JSONEncoder().encode(folderMaps), as: UTF8.self)
         environment["TMPDIR"] = staging.path
         environment["NO_COLOR"] = "1"

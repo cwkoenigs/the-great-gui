@@ -2,11 +2,9 @@
 # Register two disposable checkouts and open the native repository browser.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compiler="${DS_CANON:-$PWD/../canon}/scripts/build_repos.py"
 demo=$(mktemp -d -t great-gui-repositories)
 trap 'rm -rf "$demo"' EXIT
-mkdir -p "$demo"/canon/{repos,captures,scripts} "$demo/tools/.ds" "$demo/projects/reports"/{docs,.ds/captures/flushed}
-cp "$compiler" "$demo/canon/scripts/"
+mkdir -p "$demo"/canon/{repos,captures} "$demo/tools/.ds" "$demo/projects/reports"/{docs,.ds/captures/flushed}
 echo '{"standards":[]}' > "$demo/canon/index.json"
 cat > "$demo/canon/repos/tools.toml" <<'TOML'
 [repo]

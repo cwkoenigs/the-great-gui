@@ -11,7 +11,8 @@ final class RepositoryLibrary {
         var id: String { name }
     }
     struct Catalog: Decodable {
-        let canon: String
+        let workspace: String
+        var importedFrom: String? = nil
         let entries: [Entry]
         var markdownVersions: [String: String]?
     }
@@ -60,7 +61,7 @@ final class RepositoryLibrary {
         let name = String(parts[1].dropFirst(5))
         let prefix = name + " · "
         guard source.title.hasPrefix(prefix) else { throw DocsBuild.Failure(message: "Unknown source document.") }
-        if catalog == nil { catalog = try await call("list") }
+        if catalog == nil { try await reloadCatalog() }
         var fields = ["name": name, "question": entry.question, "summary": entry.summary, "sourcePath": path,
                       "readOnlyTeamDirectory": teamDirectory.path,
                       "sourceFile": String(source.title.dropFirst(prefix.count))]
@@ -111,15 +112,16 @@ final class RepositoryLibrary {
         var id: Self { self }
     }
     enum Action: String, CaseIterable {
-        case capture, decision, flush, changelog, insight
+        case capture, decision, flush, changelog, insight, share
 
         var title: String {
             switch self {
             case .capture: "Capture"
             case .decision: "Record Decision"
-            case .flush: "Flush Drafts"
+            case .flush: "File Drafts in Wiki"
             case .changelog: "Record Changelog Entry"
-            case .insight: "Propose Shared Guidance"
+            case .insight: "Draft Guidance"
+            case .share: "Share Drafts for Team Review…"
             }
         }
     }
@@ -131,8 +133,8 @@ final class RepositoryLibrary {
     var detail: Detail?
     var selected = "" {
         didSet {
-            if let canon = catalog?.canon, !selected.isEmpty {
-                preferences.set(selected, forKey: "lastRepository:" + canon)
+            if let root = catalog?.workspace, !selected.isEmpty {
+                preferences.set(selected, forKey: "lastRepository:" + root)
             }
         }
     }
@@ -156,14 +158,16 @@ final class RepositoryLibrary {
     let curationWatch: CurationWatch
     private let preferences: UserDefaults
     private let teamDirectory: URL
-    init(preferences: UserDefaults, teamDirectory: URL = Registry.teamDirectory()) {
+    let workspace: ProjectWorkspace
+    init(preferences: UserDefaults, workspace: ProjectWorkspace = .init(), teamDirectory: URL = Registry.teamDirectory()) {
+        self.workspace = workspace
         curationWatch = CurationWatch(preferences: preferences)
         self.preferences = preferences
         self.teamDirectory = teamDirectory
     }
     func watchID(_ name: String) -> String {
-        guard let canon = catalog?.canon else { return "" }
-        return URL(fileURLWithPath: canon).appending(path: "repos").appending(path: name + ".toml").path
+        guard let root = catalog?.workspace else { return "" }
+        return URL(fileURLWithPath: root).appending(path: "repos").appending(path: name + ".toml").path
     }
 
     var listedDraftFiles: Set<String> {
@@ -184,7 +188,7 @@ final class RepositoryLibrary {
         await refresh()
     }
 
-    private var mappingKey: String { "repositoryFolders:" + (catalog?.canon ?? "") }
+    private var mappingKey: String { "repositoryFolders:" + (catalog?.workspace ?? "") }
     private var folders: [String: String] { preferences.dictionary(forKey: mappingKey) as? [String: String] ?? [:] }
     var entry: Entry? { catalog?.entries.first { $0.name == selected } }
     var infrastructurePages: [Page] {
@@ -225,12 +229,13 @@ final class RepositoryLibrary {
     }
 
     func startCuration(_ action: Action) {
-        guard !busy, session == nil, let entry, let folder = entry.folder, let canon = catalog?.canon else { return }
+        guard !busy, session == nil, let entry, let folder = entry.folder else { return }
         launchError = nil
         self.action = action
         sessionResult = nil
-        var environment = DocsBuild.toolEnvironment()
-        environment["DS_CANON"] = canon
+        var environment = workspace.environment()
+        environment["DS_WIKI_REPOSITORY"] = entry.name
+        environment["DS_WIKI_READ_ONLY_TEAM"] = teamDirectory.path
         let run = AppModel.RunState(name: action.title, run: "ds-next curate " + action.rawValue,
                                     cwd: folder, interactive: true, env: environment)
         session = CommandTerminalSession(run: run, mode: .curation(action, folder: folder)) { [weak self] code in
@@ -258,7 +263,7 @@ final class RepositoryLibrary {
         action = nil
         sessionResult = nil
         closingSession = false
-        section = (finished == .capture || finished == .flush) ? .captures : .docs
+        section = (finished == .capture || finished == .flush || finished == .share || finished == .insight) ? .captures : .docs
         let target: String?
         switch finished {
         case .decision: target = "DECISIONS.md"
@@ -280,14 +285,14 @@ final class RepositoryLibrary {
         var payload: [String: Any] = fields
         payload["op"] = op
         payload["folders"] = folders
+        payload["folderMaps"] = DocsBuild.folderMaps(in: preferences)
         if includeMarkdownVersions {
             payload["includeMarkdownVersions"] = true
-            payload["folderMaps"] = DocsBuild.folderMaps(in: preferences)
         }
-        if op != "list", let canon = catalog?.canon { payload["expectedCanon"] = canon }
+        if op != "list", let root = catalog?.workspace { payload["expectedWorkspace"] = root }
         let data = try JSONSerialization.data(withJSONObject: payload)
-        let (status, reply) = try await Task.detached {
-            try DSNextCommand.run(["repositories"], body: data, deadline: 120)
+        let (status, reply) = try await Task.detached { [workspace] in
+            try DSNextCommand.run(["repositories"], body: data, deadline: 120, workspace: workspace)
         }.value
         if status != 0 {
             let message = (try? JSONSerialization.jsonObject(with: reply) as? [String: String])?["error"]
@@ -305,23 +310,50 @@ final class RepositoryLibrary {
 
     private func reload() async throws {
         error = nil
-        let previousCanon = catalog?.canon
+        let previousWorkspace = catalog?.workspace
         let previousEntry = entry
         try await reloadCatalog()
-        if let catalog, previousCanon != catalog.canon || entry == nil {
-            let last = preferences.string(forKey: "lastRepository:" + catalog.canon)
+        if let catalog, previousWorkspace != catalog.workspace || entry == nil {
+            let last = preferences.string(forKey: "lastRepository:" + catalog.workspace)
             selected = catalog.entries.first { $0.name == last }?.name ?? catalog.entries.first?.name ?? ""
         }
-        if catalog?.canon != previousCanon || entry?.id != previousEntry?.id || entry?.folder != previousEntry?.folder { detail = nil }
+        if catalog?.workspace != previousWorkspace || entry?.id != previousEntry?.id || entry?.folder != previousEntry?.folder { detail = nil }
         try await loadDetail()
     }
 
     private func reloadCatalog() async throws {
-        let previousCanon = catalog?.canon
+        let previousWorkspace = catalog?.workspace
         catalog = try await call("list")
-        if previousCanon != catalog?.canon && (previousCanon != nil || !folders.isEmpty) {
+        if let old = catalog?.importedFrom, let root = catalog?.workspace, old != root, previousWorkspace != root {
+            // Foundation and Git may spell the same checkout with different local symlink prefixes.
+            let prefs = preferences.dictionaryRepresentation()
+            let oldPath = URL(fileURLWithPath: old).resolvingSymlinksInPath().standardizedFileURL.path
+            func previousKey(_ prefix: String) -> String? {
+                let exact = prefix + old
+                if prefs[exact] != nil { return exact }
+                return prefs.keys.sorted().first { key in
+                    guard key.hasPrefix(prefix) else { return false }
+                    let path = String(key.dropFirst(prefix.count))
+                    return URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path == oldPath
+                }
+            }
+            if let key = previousKey("repositoryFolders:"), let oldMap = prefs[key] as? [String: String] {
+                preferences.set(oldMap.merging(folders) { _, new in new }, forKey: mappingKey)
+            }
+            if prefs["lastRepository:" + root] == nil, let key = previousKey("lastRepository:"), let last = prefs[key] as? String {
+                preferences.set(last, forKey: "lastRepository:" + root)
+            }
+            curationWatch.migrateRegistrations(from: old, to: root)
+        }
+        if previousWorkspace != catalog?.workspace && (previousWorkspace != nil || !folders.isEmpty) {
             catalog = try await call("list")
         }
+    }
+
+    func wikiPages(for name: String?) async throws -> [WikiPage] {
+        struct Response: Decodable { let pages: [WikiPage] }
+        let reply: Response = try await call("wiki-pages", fields: name.map { ["name": $0] } ?? [:])
+        return reply.pages
     }
 
     func docsCatalog() async throws -> Catalog {

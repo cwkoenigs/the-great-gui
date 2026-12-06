@@ -405,7 +405,7 @@ final class GreatGUITests: XCTestCase {
                 }
                 return .init(name: name, path: "team/" + name, folder: name == "unavailable" ? nil : folder.path)
             }
-            library.catalog = .init(canon: dir.path, entries: entries)
+            library.catalog = .init(workspace: dir.path, entries: entries)
             library.selected = names[0]
         }
         let entry = try XCTUnwrap(library.entry)

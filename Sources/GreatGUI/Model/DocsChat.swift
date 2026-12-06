@@ -153,12 +153,12 @@ final class DocsChat {
         try recentQuestions.save(review, sources: reply.sources ?? [], provider: entry.provider)
     }
 
-    nonisolated static func request(_ provider: Provider, _ body: Data, index: URL? = nil) throws -> Reply {
+    nonisolated static func request(_ provider: Provider, _ body: Data, index: URL? = nil, workspace: ProjectWorkspace = .init()) throws -> Reply {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: ProcessRun.defaultShell())
-        process.arguments = ["-lc", InternalApps.installed().loginCommand("exec ds-next ask-canon --provider " + provider.rawValue)]
+        process.arguments = ["-lc", InternalApps.installed().loginCommand("exec ds-next ask-docs --provider " + provider.rawValue)]
         process.currentDirectoryURL = FileManager.default.temporaryDirectory
-        process.environment = DocsBuild.toolEnvironment().filter { !$0.key.hasPrefix("GREAT_GUI_") }
+        process.environment = workspace.environment().filter { !$0.key.hasPrefix("GREAT_GUI_") }
         if let index {
             guard FileManager.default.isReadableFile(atPath: index.path) else {
                 throw DocsBuild.Failure(message: "The repository Docs index is unavailable. Click Refresh in Docs, then ask again.")
@@ -176,7 +176,7 @@ final class DocsChat {
         let data = output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         guard let reply = try? JSONDecoder().decode(Reply.self, from: data) else {
-            throw DocsBuild.Failure(message: "Install a version of ds-next with the ask-canon command and try again.")
+            throw DocsBuild.Failure(message: "Install a version of ds-next with the wiki workspace commands and try again.")
         }
         return reply
     }
