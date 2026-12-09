@@ -1,4 +1,6 @@
+import contextlib
 import hashlib
+import io
 import json
 import os
 from datetime import datetime
@@ -136,7 +138,11 @@ class DeploymentRecordTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "match the deployment"):
                 configure(git_project="other/reports")
             configure(git_project="team/reports")
-            self.assertIn("| Commit | " + "a" * 40, page.read_text())
+            # Setup binds the page to the hostname. The commit goes to the cache, never into the file.
+            self.assertTrue(page.read_text().endswith(f"<!-- vercel-deployment: {host} -->\n{END}\n"))
+            self.assertNotIn("a" * 40, page.read_text())
+            key = hashlib.sha256(f"{page.resolve()}\0{host}".encode()).hexdigest()
+            self.assertEqual(json.loads((self.cache / "infra-checks" / (key + ".json")).read_text())["commit"], "a" * 40)
             stamp = page.stat().st_mtime_ns
             configure(project_id="prj_reports")
             self.assertEqual(page.stat().st_mtime_ns, stamp)
@@ -145,6 +151,8 @@ class DeploymentRecordTests(unittest.TestCase):
                 configure(project_id="prj_reports")
                 self.assertTrue(page.read_text().startswith("# Runbook\n\nExisting notes\n"))
                 self.assertEqual(page.read_text().count(f"<!-- vercel-deployment: {host} -->"), 1)
+                # Setup also clears what an earlier version wrote between the markers.
+                self.assertNotIn("old", page.read_text())
             before = page.read_bytes()
             data["alias"] = ["another.example.org"]
             with self.assertRaisesRegex(ValueError, "production domain"):
@@ -211,19 +219,26 @@ class DeploymentRecordTests(unittest.TestCase):
         marker = f"<!-- vercel-deployment: {host} -->"
         with tempfile.TemporaryDirectory() as tmp:
             page = Path(tmp) / "production.md"
-            page.write_text(f"# Reports\n{marker}\nold\n{END}\n\nLocal notes\n")
+            page.write_text(f"# Reports\n{marker}\n{END}\n\nLocal notes\n")
             def sync(sha, state="READY", target="production"):
                 data = {"readyState": state, "target": target, "meta": {"githubCommitSha": sha}}
                 with patch("refresh_vercel_infra.subprocess.run",
                            return_value=subprocess.CompletedProcess([], 0, json.dumps(data).encode())), \
-                        patch("refresh_vercel_infra.package_version", return_value=None):
+                        patch("refresh_vercel_infra.package_version", return_value=None), \
+                        contextlib.redirect_stderr(io.StringIO()) as said:
                     update(page, host, "team", production=True)
+                return said.getvalue()
 
-            for sha in ["a" * 40, "b" * 40, "a" * 40]:
-                sync(sha)
-                self.assertIn(f"| Commit | {sha} |", page.read_text())
+            # A scheduled check leaves the checkout exactly as it found it, whatever is deployed.
+            committed = page.read_bytes()
+            first_stamp = page.stat().st_mtime_ns
             key = hashlib.sha256(f"{page.resolve()}\0{host}".encode()).hexdigest()
             receipt = self.cache / "infra-checks" / (key + ".json")
+            for sha in ["a" * 40, "b" * 40, "a" * 40]:
+                self.assertEqual(sync(sha), "")
+                self.assertEqual(json.loads(receipt.read_text())["commit"], sha)
+                self.assertEqual(page.read_bytes(), committed)
+                self.assertEqual(page.stat().st_mtime_ns, first_stamp)
             verified = json.loads(receipt.read_text())
             self.assertEqual(verified["commit"], "a" * 40)
             self.assertIsNotNone(datetime.fromisoformat(verified["checkedAt"]).tzinfo)
@@ -246,6 +261,22 @@ class DeploymentRecordTests(unittest.TestCase):
             with patch("refresh_vercel_infra.subprocess.run") as cli, self.assertRaises(ValueError):
                 update(page, "other.example.org", "team", production=True)
             cli.assert_not_called()
+
+    def test_scheduled_check_leaves_a_table_from_an_earlier_version_and_says_so(self):
+        host = "reports.example.org"
+        with tempfile.TemporaryDirectory() as tmp:
+            page = Path(tmp) / "production.md"
+            earlier = f"# Reports\n<!-- vercel-deployment: {host} -->\n\n| Commit | {'a' * 40} |\n\n{END}\n"
+            page.write_text(earlier)
+            data = {"readyState": "READY", "target": "production", "meta": {"githubCommitSha": "b" * 40}}
+            with patch("refresh_vercel_infra.subprocess.run",
+                       return_value=subprocess.CompletedProcess([], 0, json.dumps(data).encode())), \
+                    contextlib.redirect_stderr(io.StringIO()) as said:
+                update(page, host, "team", production=True)
+            self.assertEqual(page.read_text(), earlier)
+            self.assertIn("delete those lines", said.getvalue())
+            key = hashlib.sha256(f"{page.resolve()}\0{host}".encode()).hexdigest()
+            self.assertEqual(json.loads((self.cache / "infra-checks" / (key + ".json")).read_text())["commit"], "b" * 40)
 
 
 if __name__ == "__main__":

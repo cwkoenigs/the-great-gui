@@ -43,38 +43,56 @@ Start with the fields you can verify for this environment. This example is for a
 
 Use the deployment provider or release receipt for the deployed revision, version, actor and timestamp. Record the evidence or link to the release. A Snowflake service may also have a compute pool, query warehouse and runtime account. For a database-backed web app, the hosting target and database project often suffice. Include only operational facts appropriate for the repository’s readers and Ask Docs.
 
-### Refresh a Vercel deployment record
+### Track a Vercel production deployment
 
 Great GUI offers setup during repository registration when it finds a Vercel
 project link, configuration file, Vercel app URL in the README or hostname-bound environment page. For a
 checkout with no local Vercel files, select **Review Vercel Infra Details setup**
 in the registration sheet. Review the hostname, team and environment filename,
 then click **Enable Infra Details**. The first run verifies the production
-deployment with your signed-in Vercel CLI. It creates the page or adds the
-deployment section to your existing Markdown. **Scheduled** shows subsequent
-runs and lets you pause the five-minute check. You can reopen setup from the
-repository’s **More** menu.
+deployment with your signed-in Vercel CLI. It creates the page or adds a
+**Live deployment** section to your existing Markdown: one sentence and a pair
+of markers that bind the page to the hostname. Commit that once. **Scheduled**
+shows subsequent runs and lets you pause the five-minute check. You can reopen
+setup from the repository’s **More** menu.
 
-Put these two lines on separate lines in the environment page, beneath a heading such as **Last recorded deployment**.
+The five-minute check never edits the checkout. It saves the commit it verified
+in Great GUI’s cache on this Mac, and the repository overview reads it from
+there. A page in the checkout cannot hold the commit that is live: saving it is
+a new commit, and on a branch that deploys, a new deployment. A failed lookup
+keeps the last verified record.
+
+A page set up by an earlier version has a table between its markers. Delete the
+table and keep the two marker lines; the check says so each time it runs until
+you do.
+
+To set the check up by hand, put a hostname-specific pair of markers on
+separate lines in the environment page, with nothing between them.
 
 ```html
-<!-- vercel-deployment -->
+<!-- vercel-deployment: reports.example.org -->
 <!-- /vercel-deployment -->
 ```
 
-From the Great GUI checkout, run the following with your page, deployed hostname and Vercel team.
+Then schedule this in Great GUI with an interval such as `every 5m`, with the
+checkout as its folder.
+
+```sh
+python3 /path/to/the-great-gui/scripts/refresh_vercel_infra.py docs/infra/production.md reports.example.org --scope example-team --production
+```
+
+#### A snapshot you take by hand
+
+Without `--production` the same script writes a table into the page when you
+run it, for an environment whose page you want to carry its own snapshot. Use
+the plain markers `<!-- vercel-deployment -->` and `<!-- /vercel-deployment -->`
+beneath a heading such as **Last recorded deployment**.
 
 ```sh
 python3 scripts/refresh_vercel_infra.py /path/to/repo/docs/infra/development.md reports.example.org --scope example-team
 ```
 
-The script uses the signed-in Vercel CLI to look up the ready deployment behind the alias. If the deployed commit is available locally and its root `package.json` has a version, the table includes it. The script replaces the table between the markers and keeps the surrounding Markdown. Run it after a release to update the snapshot. Great GUI’s Docs reader picks up the saved file.
-
-For automatic production updates, use a hostname-specific opening marker such as
-`<!-- vercel-deployment: reports.example.org -->` and add `--production` to
-the command. Schedule it in Great GUI with an interval such as `every 5m`.
-Each check uses the production alias and writes the local Markdown only when
-the deployment table changes. A failed lookup keeps the last verified table.
+The script uses the signed-in Vercel CLI to look up the ready deployment behind the alias. If the deployed commit is available locally and its root `package.json` has a version, the table includes it. The script replaces the table between the markers and keeps the surrounding Markdown. Nothing runs it for you: the table is as old as your last run, and it is an edit you commit.
 
 In **Docs → Repositories**, open the repository overview to see the live commit
 and the local date and time of the last successful production check. Hover over

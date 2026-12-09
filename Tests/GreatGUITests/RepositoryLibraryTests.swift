@@ -410,7 +410,9 @@ final class RepositoryLibraryTests: XCTestCase {
                     await library.acceptVercel(using: model)
                     XCTAssertNil(library.vercelOffer, offer.problem ?? "")
                     let record = try String(contentsOf: folder.appending(path: offer.page), encoding: .utf8)
-                    XCTAssertTrue(record.contains("| Commit | 1234567890123456789012345678901234567890 |"))
+                    // The page is bound to the hostname. The live commit stays in the cache, out of the checkout.
+                    XCTAssertTrue(record.contains("<!-- vercel-deployment: " + offer.host.lowercased() + " -->\n<!-- /vercel-deployment -->"))
+                    XCTAssertFalse(record.contains("1234567890123456789012345678901234567890"))
                     XCTAssertEqual(model.scheduled.map(\.name), [offer.commandName])
                     XCTAssertTrue(model.scheduler.isLoaded(offer.commandName))
                     XCTAssertEqual(library.infrastructurePages.map(\.title), [offer.page])
