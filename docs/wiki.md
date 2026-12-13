@@ -1,5 +1,33 @@
 # the-great-gui
 
+the-great-gui is a native Mac app, with a command line (`great-gui`) beside it, for the terminal commands a person keeps: one registry file, `commands.toml`, to browse, run and schedule them from, their secrets held in the macOS Keychain, a list of the programs the Mac should have, and a team's shared registry followed read-only. The same window reads the docs of registered repositories, starts new projects from ds-next's scaffolds and keeps a local Markdown wiki; it is a Swift package, built on the Mac it runs on with Apple's command-line tools alone.
+
+## Uses
+
+- macOS 26 — the only platform: a SwiftUI and AppKit window, built and signed on the Mac it runs on (`Package.swift`, `scripts/bundle.sh`).
+- Apple command-line tools — `swift`, `git`, `make` and `codesign` build, sign and update the app; Xcode is optional (`Makefile`, `scripts/install.sh`).
+- Python 3 — runs the helpers the app carries (`Sources/GreatGUI/Resources/*.py`) and the update, token and bundle scripts in `scripts/`; standard library only.
+- macOS Keychain — holds every secret and every credential file as an item under the app's own service (`Sources/Secrets`), and the self-signed signing identity that keeps that access the same after a rebuild (`scripts/identity.sh`).
+- launchd — runs the scheduled commands: one LaunchAgent for each command with a `schedule`, written and loaded by `Scheduler.sync` (`Sources/Scheduler/Scheduler.swift`).
+- Touch ID (LocalAuthentication) — asked before a gated command runs, with the login password as the fallback (`Sources/GreatGUI/Model/Gate.swift`).
+- macOS notifications — say when a scheduled run failed (`Sources/GreatGUI/Model/Notifier.swift`).
+- Apple Intelligence on-device model — FoundationModels files a source into the wiki, answers questions from it and reviews it; Vision and PDFKit read the text of images and PDFs (`Sources/GreatGUI/Wiki/WikiAssistant.swift`).
+- Git — the personal registry folder takes a commit for each change (`RegistryWriter`), the team's registry is a clone followed read-only (`TeamSync`), the update check is a `git fetch` in the app's own checkout (`UpdateCheck`), and the wiki saves its revisions to a repository inside its folder (`WikiHistory`). No git host is named in the code.
+- GitHub — the build fetches its two Swift packages, TOMLKit and SwiftTerm, from github.com, read-only and with no sign-in (`Package.swift`).
+- ds-next — the engine behind Docs, New Project and repository curation: the app runs `ds-next docs`, `ask-docs`, `project-guide --gui` and `curate` (`DocsLibrary`, `DocsChat`, `ProjectGuide`, `RepositoryLibrary`), and `make update-dependencies` keeps its checkout current.
+- ds-code — a checkout that `make update-dependencies` updates, builds and puts on the PATH the app gives ds-next; the app does not call it itself (`scripts/update_dependencies.py`).
+- Docs renderer (Docusaurus) — the site `ds-next docs` builds with, inside ds-next (`src/ds_next/docs_site`) or a checkout of its own named by `DS_DOCS_SHELL`; the Docs screen shows the built site from a server on loopback (`Sources/GreatGUI/Model/DocsServer.swift`).
+- canon — its terminal design export, `terminal-design/design-system/tokens.json`, is the source of `Sources/TerminalDesign/Tokens.swift` (`make tokens`, `scripts/gen_tokens.py`, found at `~/Developer/canon` or `DS_CANON`); its web kit is the reference for each primitive's look.
+- Vercel — Infra Details for a repository: the Vercel CLI (`vercel api`, the person's own sign-in) reads the deployment behind a production hostname, once or on a schedule (`Sources/GreatGUI/Resources/refresh_vercel_infra.py`, `VercelInfrastructure`).
+- Codex CLI — the Codex Helper terminal (`codex --no-alt-screen`), and one of the two providers that answer questions in Docs (`ds-next ask-docs --provider codex`).
+- Cortex Code CLI — the other provider that answers questions in Docs (`ds-next ask-docs --provider cortex`).
+- Agent runtimes (Claude Code, Codex, Hermes, Cortex Code) — `skills/*` and the team's skills are linked into the skills folder of each one that is installed (`scripts/install-skills.sh`, `TeamSync`).
+- Homebrew — installs JetBrains Mono, the design's typeface, when it is there (`scripts/install.sh`), and is the `brew` and `cask` method of a `[[tool]]`.
+- uv — a `[[tool]]` method, and what installs ds-next from its lockfile in `make update-dependencies`.
+- npm (Node.js) — a `[[tool]]` method, and what builds ds-code and the Docs renderer in `make update-dependencies`.
+- pipx, pip, cargo, go — the other `[[tool]]` methods: asked what is installed, and run only when a person asks for an install or an update (`Sources/Registry/Tools.swift`).
+- Snowflake CLI — a setting only: the Snowflake profile in Settings is passed to the shells the window opens as `SNOWFLAKE_DEFAULT_CONNECTION_NAME`; the app never runs `snow` (`Sources/GreatGUI/Model/AppModel.swift`).
+
 <!-- miki:pages:start -->
 ## Pages
 
