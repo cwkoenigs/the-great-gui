@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Update the deployment table in a repo's Infra Details page from a Vercel alias."""
+"""Record the deployment behind a Vercel alias for a repo's Infra Details.
+
+A production check saves what it verified in Great GUI's cache on this Mac. It never edits the
+page: a file in the checkout cannot hold the commit that is live, because saving it there is a
+new commit. Setup writes the page once, to bind it to the hostname. Without --production the
+command is the manual snapshot: it writes a table between plain markers when a person runs it.
+"""
 import argparse
 from datetime import datetime, timezone
 import fcntl
@@ -10,6 +16,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 from urllib.parse import urlencode
 
@@ -220,13 +227,18 @@ def change_link(receipt, prior, live, host, scope):
         receipt.update(changeView="unchanged" if base == head else "commit", changeUrl=repo + path + head)
 
 
-def deployment_table(data, folder, production=False):
+def check_deployment(data, production=False):
     if data.get("readyState") != "READY":
         raise ValueError("The alias must resolve to a ready deployment.")
-    git = data.get("gitSource") or {}
     sha = git_commit(data)
     if production and (data.get("target") != "production" or not isinstance(sha, str) or not COMMIT.fullmatch(sha)):
         raise ValueError("Vercel must confirm a production deployment with a full Git commit.")
+
+
+def deployment_table(data, folder):
+    check_deployment(data)
+    git = data.get("gitSource") or {}
+    sha = git_commit(data)
     ready = data.get("ready")
     rows = [
         ("Vercel project", data.get("name")), ("Vercel target", data.get("target")),
@@ -287,7 +299,9 @@ def refresh_page(page, host, scope, production, setup, project_id, git_project):
     body = original if original is not None else f"# Infra Details for {cell(page.stem)}\n\nDeployment at [`{host}`](https://{host}).\n"
     bound = f"<!-- vercel-deployment: {host} -->"
     if setup and "<!-- vercel-deployment" not in body and END not in body:
-        body = body.rstrip("\n") + f"\n\n## Last recorded deployment\n\n{bound}\n{END}\n"
+        note = (f"Great GUI shows the commit behind `{host}` on this repository’s overview in Docs. "
+                "The record stays on the Mac that checks it, not in this file.")
+        body = body.rstrip("\n") + f"\n\n## Live deployment\n\n{note}\n\n{bound}\n{END}\n"
     elif setup and body.count(START) == 1:
         body = body.replace(START, bound)
     start = bound if production or bound in body else START
@@ -308,11 +322,21 @@ def refresh_page(page, host, scope, production, setup, project_id, git_project):
                 ("bitbucketRepoOwner", "bitbucketRepoSlug"))]
             if git_project.casefold() not in [p.casefold() for p in projects]:
                 raise ValueError("Vercel could not match the deployment to this Git repository. Check the hostname or link the checkout with vercel link.")
-    table = deployment_table(data, page.parent if page.parent.is_dir() else Path.cwd(), production)
     before = body.partition(start)[0]
     after = body.partition(END)[2]
-    updated = before + start + "\n\n" + table + "\n\n" + END + after
+    if production:
+        check_deployment(data, production=True)
+        # The markers bind the page to the hostname and hold nothing: the record is in the cache.
+        updated = before + start + "\n" + END + after
+    else:
+        table = deployment_table(data, page.parent if page.parent.is_dir() else Path.cwd())
+        updated = before + start + "\n\n" + table + "\n\n" + END + after
     if original == updated:
+        return data
+    if production and not setup:
+        # A scheduled check never edits the checkout, so the page cannot be left changed after a deploy.
+        print(f"{page} has lines between its deployment markers. A production check no longer updates "
+              "the page: delete those lines. The live commit is on the repository overview.", file=sys.stderr)
         return data
     page.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=page.parent, delete=False) as handle:
@@ -336,12 +360,13 @@ if __name__ == "__main__":
     parser.add_argument("page", type=Path)
     parser.add_argument("host")
     parser.add_argument("--scope")
-    parser.add_argument("--setup", action="store_true", help="Create the page or add the deployment section.")
+    parser.add_argument("--setup", action="store_true", help="Create the page or add the deployment section, and clear a table an earlier version left.")
     identity = parser.add_mutually_exclusive_group()
     identity.add_argument("--project-id")
     identity.add_argument("--git-project")
     parser.add_argument("--production", action="store_true",
-                        help="Require a matching hostname marker, a ready production deployment and a full Git SHA.")
+                        help="Require a matching hostname marker, a ready production deployment and a full Git SHA. "
+                             "The record is saved on this Mac; the page is left as it is.")
     args = parser.parse_args()
     try:
         update(args.page, args.host, args.scope, args.production, setup=args.setup,

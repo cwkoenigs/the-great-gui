@@ -214,6 +214,9 @@ public struct Scheduler {
                 }
                 try fm.removeItem(at: file)
                 report.removed.append(name)
+                // The command is gone or lost its schedule, so its pause goes with it: a command added
+                // later under the same name starts loaded, not silently paused.
+                if !wantedNames.contains(name), paused.remove(name) != nil { try setPaused(paused) }
             } catch {
                 blocked.insert(name)
                 report.problems.append("\(name): \(error)")

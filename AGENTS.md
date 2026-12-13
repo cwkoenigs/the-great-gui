@@ -20,3 +20,25 @@ Swift package (TerminalDesign, Registry, Runner, Secrets, GreatGUI); VS Code; bu
 - The team's registry (DECISIONS local-027, `Sources/Registry/Team.swift`, `Sources/GreatGUI/Model/TeamSync.swift`) is a second `commands.toml` in `~/.great-gui-team`, cloned from an address the person gives. Read with `Registry.loadAll`; write only the person's own file (`Registry.load(from:)` plus `RegistryWriter`). Never write, commit or push in the team folder, never arm a team schedule, and never hard-code a git host: the address lives in the clone's remote.
 - Tools (DECISIONS local-028, `Sources/Registry/Tools.swift`, `ToolRunner`, `CLI+Tools.swift`) are `[[tool]]` entries, the person's and the team's. A look (`ToolProbe.script`) asks package managers and PATH only; the daily one passes `versions: false` and must never execute a line or a program a registry names. Install and update run only when asked: a button, or `great-gui tools install|update`. Never install from a sync. When testing, use `script` tools whose lines are `echo`: a real `brew` or `uv` entry changes this Mac.
 - Secret values never leave the Mac they were stored on: no export, import, sync or cloud backend for secrets or `[[file]]` contents, ever. Only the pointers travel; keep `path` written with `~`.
+
+<!-- miki:start -->
+## Shared knowledge
+
+The team wiki is at `../miki-wiki/wiki/index.md`. It collects every project's `docs/`. Before you use a data store, service or repo, look it up in the wiki and follow what other projects learned about it.
+
+In the same change as the work, keep these up to date:
+
+- `docs/wiki.md`: two sentences on what this project is; `## Uses`, one line for each platform, service or repo it depends on, not libraries (`- Name — what for`); `## Key docs`, a link to each doc that matters most. This page is the home page of the project's docs: below what you write, miki keeps `## Pages`, a link to every file in `docs/`. Leave that list alone.
+- `docs/log.md`: one line for each change to what the project uses, runs on or decides, newest last: `- YYYY-MM-DD — what changed, and why`.
+- `docs/notes/`: one short file for each fact you learn that the code does not show: units, codes, quirks of the data, what a teammate told you. Another project will need it.
+- `docs/adr/`: Write each decision as `docs/adr/NNN-name.md`, one decision per file: a `# ` title, then `## Status` with proposed, accepted, superseded or rejected on the next line. When it replaces a decision, add a line `Supersedes: ADR-NNN`, or `Supersedes: project/ADR-NNN` for another project's, and set this project's replaced decision to superseded.
+
+`docs/status.md` holds what is open right now, so that the next session, yours or anyone's, picks up where this one stopped. Read it before you start. It is the only place for this: write no handoff note, and keep no status in your own memory.
+
+- One line for each open thing, under `## Waiting on <name>` (one section for each person an answer or an action has to come from, the person you work for first), `## Known wrong` (found and not fixed) or `## Next` (what can be done without an answer). A section with nothing in it is taken out.
+- A line says what is open, the date it came up, and where the detail already is: a pull request, a file, an email by its date. Do not repeat the detail. For someone outside the team, add how they were last reached: email, call or visit, and the date. When you are told of a call or a visit, put it on the line in that turn.
+- Add the line in the turn a thing is left open: before you ask a question in chat, and before you end with something found and not fixed. Take the line out in the change that closes it. Change only the lines that changed, since another session may be writing the file too.
+- Commit it with the work, or alone, the way this repo takes a change to its docs, when no work carries it.
+- When asked what is next or where things stand, bring the file up to date first, then answer from it.
+- Text written to or by someone outside the team, such as a draft reply or an email, stays out of git. Keep it in a folder git ignores and put its path on the line.
+<!-- miki:end -->

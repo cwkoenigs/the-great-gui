@@ -181,6 +181,17 @@ final class SchedulerTests: XCTestCase {
         XCTAssertEqual(scheduler.status("nope").loaded, false)
     }
 
+    func testRemovingAPausedCommandForgetsItsPause() throws {
+        let a = Command(name: "a", run: "true", schedule: try Schedule("daily 09:00"))
+        scheduler.sync(registry([a]))
+        try scheduler.pause("a", in: registry([a]))
+        XCTAssertEqual(scheduler.paused(), ["a"])
+        XCTAssertEqual(scheduler.sync(registry([])).removed, ["a"])
+        XCTAssertEqual(scheduler.paused(), [], "the pause goes with the command")
+        scheduler.sync(registry([a]))
+        XCTAssertEqual(launchd.loaded, ["test.gg.a"], "the same name added again starts loaded")
+    }
+
     func testLogSectionsAndTrim() throws {
         try FileManager.default.createDirectory(at: scheduler.logsDir, withIntermediateDirectories: true)
         let url = scheduler.logURL(for: "a")

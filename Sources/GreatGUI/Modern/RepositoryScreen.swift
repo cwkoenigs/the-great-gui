@@ -338,7 +338,7 @@ private struct VercelSetupPanel: View {
                         TextField("production", text: $draft.environment).fieldBox(palette)
                     }
                 }
-                Text("Save the verified deployment in " + draft.page + " and check every five minutes on this Mac.")
+                Text("Add a deployment section to " + draft.page + " once, then check the live deployment every five minutes. The record stays on this Mac.")
                     .font(.callout).foregroundStyle(palette.muted)
                 if let problem = draft.problem { Text(verbatim: problem).foregroundStyle(palette.err) }
                 HStack {
