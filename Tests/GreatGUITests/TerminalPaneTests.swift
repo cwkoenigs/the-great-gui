@@ -4,6 +4,45 @@ import XCTest
 
 @MainActor
 final class TerminalPaneTests: XCTestCase {
+    func testWikiCLIsReceiveTerminalInputInTheVaultAfterLogin() async throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        let vault = WikiVault(root: root.appending(path: "Reader's wiki"))
+        try vault.prepareAgentDirectory()
+        let guide = vault.root.appending(path: "AGENTS.md")
+        XCTAssertTrue(try String(contentsOf: guide, encoding: .utf8).contains("SCHEMA.md"))
+        try "My wiki rules".write(to: guide, atomically: true, encoding: .utf8)
+        try vault.prepareAgentDirectory()
+        XCTAssertEqual(try String(contentsOf: guide, encoding: .utf8), "My wiki rules")
+        try "cd /; export PATH=\"$ZDOTDIR:/usr/bin:/bin\"".write(to: root.appending(path: ".zlogin"), atomically: true, encoding: .utf8)
+        for cli in DocsChat.Provider.allCases {
+            let program = root.appending(path: cli.rawValue)
+            try """
+            #!/bin/sh
+            test -t 0 && test -t 1 && test -f SCHEMA.md && test "$#" = 0 || exit 9
+            read -r note
+            printf '%s\\n' "$note" >"wiki/\(cli.title) note.md"
+            printf 'Filed from \(cli.title)\\n'
+            """.write(to: program, atomically: true, encoding: .utf8)
+            try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
+            let run = AppModel.RunState(name: cli.title, run: "", cwd: vault.root.path, interactive: true, env: ["ZDOTDIR": root.path])
+            let done = expectation(description: cli.title + " wrote a page")
+            let pane = TerminalPane(run: run, theme: .dark, mode: .wikiCLI(cli, root: vault.root)) { code in
+                XCTAssertEqual(code, 0)
+                done.fulfill()
+            }
+            let coordinator = pane.makeCoordinator()
+            let terminal = pane.makeTerminal(coordinator: coordinator, initialSize: NSSize(width: 680, height: 310), shell: "/bin/zsh")
+            defer { terminal.terminate() }
+            terminal.send(txt: "Changes from the terminal\n")
+            await fulfillment(of: [done], timeout: 8)
+            XCTAssertTrue(String(decoding: terminal.getBufferAsData(), as: UTF8.self).contains("Filed from " + cli.title))
+            XCTAssertEqual(try vault.load().page(cli.title + " note")?.body, "Changes from the terminal\n")
+            withExtendedLifetime(coordinator) {}
+        }
+    }
+
     func testHelperKeepsPersonalInstructionsAndUsesItsOwnWorkingDirectory() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }

@@ -1146,6 +1146,21 @@ Local decisions for the-great-gui, newest last. Format as in ds-next.
 - **Decision:** Discuss one source before filing it. Apply its summary, topic revisions, overview, categorized index and log entry together. Navigate queries from the index and retain page citations in filed answers. Review evidence across the collection with the installed on-device model.
 - **Consequences:** A personal vault can be read or edited as Markdown. Local image analysis, answer rendering and Git revisions operate inside the offline workflow. Mounted project pages are cataloged in memory. A saved revision contains the personal wiki layers.
 
+## local-077: Converse beside a wiki page
+
+- **Status:** Accepted
+- **Date:** 2026-12-06
+- **Decision:** Use the main window’s native palette and a collapsible Wiki assistant pane. Host the installed Codex and Cortex CLIs in separate retained terminals rooted at the vault. Offer typed Apple on-device chat in the same pane.
+- **Consequences:** Each CLI owns its input, output, account, permissions and network use. Browsing the wiki is local. Apple chat uses the open page and recent conversation, and the reader can file a reply through the Markdown editor.
+
+## local-078: Show wiki files by filename
+
+- **Status:** Accepted
+- **Date:** 2026-12-06
+- **Decision:** List `index.md`, `log.md`, and `SCHEMA.md` on the Wiki landing screen. Use the actual vault files for their contents. Put the ingest action in the Wiki header and the vault folder in reach of the page list.
+- **Consequences:** A reader can open the activity log directly, see each confirmed ingest, and find the same files in Finder.
+
+
 ## local-079: Keep the live deployment out of the checkout
 
 - **Status:** Accepted

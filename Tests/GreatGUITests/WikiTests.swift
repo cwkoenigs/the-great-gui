@@ -71,6 +71,37 @@ final class WikiTests: XCTestCase {
         XCTAssertTrue(WikiAssistant.structuralReview(disk).contains { $0.contains("No backlinks to [[Daily log]]") })
     }
 
+    func testFileRowsAndSearchOpenTheVaultDocuments() async throws {
+        let vault = temporaryVault()
+        let library = WikiLibrary(root: vault.root)
+        library.reload()
+        XCTAssertEqual(library.selectedFile, .index)
+        library.startNew("Planting", body: "Parsley needs sun.")
+        library.save()
+        library.readProject = { _ in [.init(title: "Project / garden", body: "Mounted only", project: "garden")] }
+        await library.mountProject("garden")
+        XCTAssertTrue(try XCTUnwrap(library.state).index.contains("Project / garden"))
+        for file in WikiLibrary.File.allCases {
+            library.search = file.rawValue.uppercased()
+            library.openSearchResult()
+            library.reload()
+            XCTAssertEqual(library.selectedFile, file)
+            XCTAssertNil(library.selectedPage)
+            XCTAssertEqual(library.contents(of: file), try String(contentsOf: vault.root.appending(path: file.path), encoding: .utf8))
+        }
+        library.editSchema()
+        library.schemaDraft = "# Personal conventions"
+        library.openFile(.log)
+        XCTAssertEqual(library.selectedFile, .schema)
+        library.saveSchema()
+        XCTAssertEqual(library.contents(of: .schema), "# Personal conventions")
+        library.open("log")
+        XCTAssertEqual(library.selectedFile, .log)
+        library.open("Planting")
+        XCTAssertEqual(library.selectedPage?.title, "Planting")
+        XCTAssertNil(library.selectedFile)
+    }
+
     func testOriginalsAreNeverOverwrittenAndGeneratedPathsStayInsideVault() throws {
         let vault = temporaryVault()
         let state = try vault.load()
@@ -240,6 +271,34 @@ final class WikiTests: XCTestCase {
             XCTAssertTrue(result.contains("66"), result)
             XCTAssertTrue(result.hasPrefix(format == .slides ? "---\nmarp: true" : format == .chart ? "<!-- wiki-chart -->" : "<!-- wiki-canvas -->"), result)
         }
+    }
+
+    func testLiveAppleChatUsesThePageAndRemembersAFollowUp() async throws {
+        guard ProcessInfo.processInfo.environment["GREAT_GUI_TEST_LOCAL_MODEL"] == "1" else { throw XCTSkip("Requires the installed on-device model.") }
+        let library = WikiLibrary(root: temporaryVault().root)
+        library.reload()
+        library.startNew("Field trial", body: "The fern was 27 cm tall.")
+        library.save()
+        let state = try XCTUnwrap(library.state)
+        let chat = library.assistant
+        chat.draft = "How tall was the fern on this page? Give the number and unit."
+        await chat.send(state: state, page: library.selectedPage)
+        XCTAssertTrue(try XCTUnwrap(chat.turns.last, chat.error).reply.contains("27"))
+        chat.visible = false
+        chat.provider = .cli(.codex)
+        chat.visible = true
+        chat.provider = .apple
+        chat.draft = "Repeat the measurement you just gave me."
+        // No pages supplied on this turn: the answer must come from the actual exchange.
+        await chat.send(state: WikiSnapshot(pages: [], sources: [], schema: state.schema, index: "", log: ""), page: nil)
+        XCTAssertEqual(chat.turns.count, 2, chat.error)
+        let reply = try XCTUnwrap(chat.turns.last).reply
+        XCTAssertTrue(reply.contains("27"), reply)
+        library.startNew("Filed reply", body: reply)
+        library.save()
+        chat.newChat()
+        XCTAssertTrue(chat.turns.isEmpty)
+        XCTAssertEqual(try library.vault.load().page("Filed reply")?.body, reply)
     }
 
     func testLiveIngestAcrossTwelveExistingPages() async throws {

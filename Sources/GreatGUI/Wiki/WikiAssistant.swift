@@ -422,6 +422,38 @@ struct WikiAssistant {
     private static func cell(_ value: String) -> String {
         value.replacingOccurrences(of: "|", with: "／").components(separatedBy: .newlines).joined(separator: " ")
     }
+    static func converse(_ question: String, page: WikiPage?, history: [WikiConversation.Turn], state: WikiSnapshot) async throws -> String {
+        let recent = history.suffix(3).map { turn in
+            "Page: \(turn.page ?? "none")\nUser: \(turn.question.prefix(300))\nAssistant: \(turn.reply.prefix(550))"
+        }.joined(separator: "\n")
+        let request = [page.map { "Open page: " + $0.title }, history.last.map { "Previous question: " + String($0.question.prefix(300)) }, question]
+            .compactMap { $0 }.joined(separator: "\n")
+        let catalog = WikiCatalog.entries(state.index).filter { $0.title != page?.title }
+        let related = try await select(request, entries: catalog, schema: state.schema)
+        let named = WikiLinks.targets(in: question).compactMap(state.page)
+        var seen = Set<String>(), passages: [String] = []
+        let candidates = [page].compactMap { $0 } + named + related.compactMap(state.page)
+        for candidate in candidates where seen.insert(candidate.title).inserted {
+            let text = try await excerpt(candidate.content, about: request, schema: state.schema)
+            passages.append("[[\(candidate.title)]]\n\(text.prefix(950))")
+            if passages.count == 3 { break }
+        }
+        let model = try session(state.schema, task: """
+        Have a conversation with the reader. Use the earlier exchange to resolve follow-ups.
+        Ground factual answers about the wiki in the supplied pages and cite them with [[page title]].
+        You can discuss ideas and draft Markdown for the reader to save. Only the reader can file your reply.
+        """)
+        return try await model.respond(to: """
+        Earlier conversation:
+        \(recent)
+        Wiki excerpts:
+        \(passages.joined(separator: "\n\n"))
+        \(page.map { "Currently open: [[" + $0.title + "]]" } ?? "")
+        Reader's message:
+        \(question)
+        """, options: .init(maximumResponseTokens: 500)).content
+    }
+
     static func answer(_ question: String, state: WikiSnapshot, format: AnswerFormat = .prose) async throws -> String {
         let titles = try await select(question, entries: WikiCatalog.entries(state.index), schema: state.schema)
         var evidence: [Evidence] = []
@@ -459,7 +491,9 @@ struct WikiAssistant {
             let links = Set(page.links.map { $0.lowercased() })
             for link in page.links {
                 let target = link.lowercased()
-                if !names.contains(target) { issues.append("Missing page “\(link)” linked from [[\(page.title)]].") }
+                if !names.contains(target), WikiLibrary.File.linked(target) == nil {
+                    issues.append("Missing page “\(link)” linked from [[\(page.title)]].")
+                }
                 if target != page.title.lowercased() { incoming.insert(target) }
             }
             for topic in topics where topic.title != page.title && !links.contains(topic.title.lowercased()) && mentions(topic.title, in: page.content) {

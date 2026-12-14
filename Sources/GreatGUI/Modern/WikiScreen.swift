@@ -12,6 +12,9 @@ struct WikiScreen: View {
 
     var body: some View {
         Screen(palette: palette, kicker: "Library", title: "Wiki") {
+            Button(library.assistant.visible ? "Hide assistant" : "Assistant") {
+                library.assistant.visible.toggle()
+            }.secondaryButton(palette)
             Menu("Project library") {
                 Button("Browse repositories…") { app.destination = .repositories }
                 Button("Project guidance") { Task { await library.mountProject(nil) } }
@@ -19,16 +22,18 @@ struct WikiScreen: View {
                     Button("Refresh project pages") { Task { await library.refreshProjectPages() } }
                     Button("Personal notes only") { library.unmountProject() }
                 }
-            }.disabled(library.editing || library.busy)
+            }.disabled(library.hasDraft || library.busy)
+            Button("Ingest source…", action: chooseSource).secondaryButton(palette)
+                .disabled(library.hasDraft || library.busy || library.state == nil)
             Button("New page") { library.startNew() }.primaryButton(palette)
-                .disabled(library.editing || library.busy || library.state == nil)
+                .disabled(library.hasDraft || library.busy || library.state == nil)
         } help: {
             Text("Pages are Markdown files on this Mac. Follow a [[link]] to read or create its page. Sources keeps original files. Ask and Review use the on-device model.")
             Text(verbatim: library.vault.root.path).font(.caption.monospaced()).textSelection(.enabled)
         } content: {
             VStack(alignment: .leading, spacing: 0) {
                 Tabs(palette: palette, values: WikiLibrary.Tab.allCases, selection: $library.tab) { $0.rawValue }
-                    .padding(.horizontal, 22).padding(.vertical, 9).disabled(library.editing)
+                    .padding(.horizontal, 22).padding(.vertical, 9).disabled(library.hasDraft)
                 Divider()
                 if !library.error.isEmpty {
                     HStack {
@@ -43,13 +48,12 @@ struct WikiScreen: View {
                         Text(verbatim: library.status)
                     }.font(.callout).foregroundStyle(palette.muted).padding(10)
                 }
-                switch library.tab {
-                case .pages: pages
-                case .sources: sources
-                case .graph: WikiGraph(pages: library.state?.pages ?? [], selection: library.selection, palette: palette, open: library.open)
-                case .ask: questions
-                case .review: review
-                case .files: files
+                HSplitView {
+                    tabContent.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    if library.assistant.visible {
+                        WikiAssistantPane(library: library, palette: palette)
+                            .frame(minWidth: 290, idealWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
+                    }
                 }
             }.writingToolsBehavior(.disabled)
         }
@@ -61,12 +65,31 @@ struct WikiScreen: View {
         }
     }
 
+    @ViewBuilder private var tabContent: some View {
+        switch library.tab {
+        case .pages: pages
+        case .sources: sources
+        case .graph: WikiGraph(pages: library.state?.pages ?? [], selection: library.selection, palette: palette, open: library.open)
+        case .ask: questions
+        case .review: review
+        case .revisions: revisions
+        }
+    }
+
     private var pages: some View {
         HSplitView {
             VStack(alignment: .leading, spacing: 10) {
                 Text(library.search.isEmpty ? "All pages" : "Search results").sectionLabel(palette)
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 2) {
+                        ForEach(library.matchingFiles) { file in
+                            Button { library.openFile(file) } label: {
+                                Label(file.rawValue, systemImage: "doc.text")
+                                    .frame(maxWidth: .infinity, alignment: .leading).padding(8)
+                                    .selected(file == library.selectedFile, palette)
+                            }.buttonStyle(.plain).help(file.path)
+                        }
+                        if !library.matchingFiles.isEmpty && !library.matches.isEmpty { Divider() }
                         ForEach(library.matches) { page in
                             Button { library.open(page.title) } label: {
                                 VStack(alignment: .leading, spacing: 4) {
@@ -76,10 +99,14 @@ struct WikiScreen: View {
                                     .selected(page.title == library.selection, palette)
                             }.buttonStyle(.plain)
                         }
-                        if library.matches.isEmpty && !library.search.isEmpty { Text("No matching pages.").foregroundStyle(palette.muted) }
+                        if library.matches.isEmpty && library.matchingFiles.isEmpty && !library.search.isEmpty {
+                            Text("No matching pages.").foregroundStyle(palette.muted)
+                        }
                     }
                 }
-            }.padding(12).frame(minWidth: 150, idealWidth: 220, maxWidth: 295).disabled(library.editing)
+                Button("Open wiki folder") { NSWorkspace.shared.open(library.vault.root) }.rowAction(palette)
+            }.padding(12).frame(minWidth: 150, idealWidth: 220, maxWidth: 295)
+                .disabled(library.hasDraft)
             if library.editing {
                 VStack(alignment: .leading, spacing: 10) {
                     if library.newPage { TextField("Page title", text: $library.title).fieldBox(palette) }
@@ -91,6 +118,8 @@ struct WikiScreen: View {
                         Button("Save page") { library.save() }.primaryButton(palette).keyboardShortcut("s")
                     }
                 }.padding(18)
+            } else if let file = library.selectedFile {
+                fileReader(file)
             } else if let page = library.selectedPage {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
@@ -121,7 +150,6 @@ struct WikiScreen: View {
             } else {
                 EmptyState(palette: palette, title: "Your first page", text: "Start with a note, or import a local source to build linked pages.") {
                     Button("Write a note") { library.startNew() }.primaryButton(palette)
-                    Button("Add a source") { library.tab = .sources }.secondaryButton(palette)
                 }
             }
         }
@@ -136,16 +164,24 @@ struct WikiScreen: View {
         return page.content
     }
 
+    private func chooseSource() {
+        guard let window = NSApp.keyWindow else { return }
+        let panel = NSOpenPanel()
+        panel.prompt = "Choose source"
+        panel.canChooseDirectories = false
+        panel.allowedContentTypes = [.plainText, .pdf, .png, .jpeg, .tiff, .heic, .commaSeparatedText,
+                                     UTType(filenameExtension: "md") ?? .plainText, .json]
+        panel.beginSheetModal(for: window) { result in
+            guard result == .OK, let url = panel.url else { return }
+            library.tab = .sources
+            Task { await library.importFile(url) }
+        }
+    }
+
     private var sources: some View {
         HSplitView {
             VStack(alignment: .leading, spacing: 12) {
-                Button("Import local file…") {
-                    let panel = NSOpenPanel()
-                    panel.canChooseDirectories = false
-                    panel.allowedContentTypes = [.plainText, .pdf, .png, .jpeg, .tiff, .heic, .commaSeparatedText,
-                                                 UTType(filenameExtension: "md") ?? .plainText, .json]
-                    if panel.runModal() == .OK, let url = panel.url { Task { await library.importFile(url) } }
-                }.secondaryButton(palette)
+                Text("raw/").sectionLabel(palette)
                 Button("Import image attachment…") {
                     let panel = NSOpenPanel()
                     panel.allowedContentTypes = [.png, .jpeg, .tiff, .heic]
@@ -178,7 +214,7 @@ struct WikiScreen: View {
                             HStack {
                                 Button("Discuss feedback") { Task { await library.discuss() } }.secondaryButton(palette)
                                     .disabled(library.busy || library.guidance.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                                Button("File into wiki") { Task { await library.ingest() } }.primaryButton(palette)
+                                Button("Ingest into wiki") { Task { await library.ingest() } }.primaryButton(palette)
                                     .disabled(library.busy || !library.guidance.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                             }
                         } else {
@@ -190,8 +226,8 @@ struct WikiScreen: View {
                     Divider()
                     ScrollView { Text(verbatim: library.sourcePreview).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
                 } else {
-                    Text("Import a local source").heading(palette, 20)
-                    Text("Choose a text file, PDF, or image with text. Ingest creates a summary and updates related pages while preserving the original file.")
+                    Text("Select a source").heading(palette, 20)
+                    Text("Use Ingest source… to add a file. Review its takeaways before adding them to the wiki.")
                         .foregroundStyle(palette.muted)
                 }
             }.padding(20).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -240,26 +276,28 @@ struct WikiScreen: View {
             }
         }.padding(20)
     }
-    private var files: some View {
+    private var revisions: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                ForEach(["Index", "Activity", "Schema", "Revisions"], id: \.self) { name in
-                    Button(name) {
-                        library.file = name
-                        if name == "Revisions" { Task { await library.readRevisions() } }
-                    }.secondaryButton(palette).disabled(library.file == name || library.schemaDraft != nil || library.busy)
-                }
+                TextField("Revision description", text: $library.revisionMessage).fieldBox(palette)
+                Button("Save local revision") { Task { await library.readRevisions(save: true) } }
+                    .secondaryButton(palette)
+                Button("Reload") { Task { await library.readRevisions() } }.rowAction(palette)
+            }.disabled(library.busy)
+            ScrollView { Text(verbatim: library.revisions).font(.body.monospaced()).textSelection(.enabled) }
+        }.padding(20).task { await library.readRevisions() }
+    }
+
+    private func fileReader(_ file: WikiLibrary.File) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(verbatim: file.path).heading(palette, 20).textSelection(.enabled)
                 Spacer()
-                Button("Reload from disk") { library.reload() }.rowAction(palette)
-            }
-            if library.file == "Revisions" {
-                HStack {
-                    TextField("Revision description", text: $library.revisionMessage).fieldBox(palette)
-                    Button("Save local revision") { Task { await library.readRevisions(save: true) } }
-                        .secondaryButton(palette).disabled(library.busy)
+                if file == .schema && library.schemaDraft == nil {
+                    Button("Edit schema") { library.editSchema() }.secondaryButton(palette).disabled(library.busy)
                 }
-                ScrollView { Text(verbatim: library.revisions).font(.body.monospaced()).textSelection(.enabled) }
-            } else if library.file == "Schema", library.schemaDraft != nil {
+            }
+            if file == .schema, library.schemaDraft != nil {
                 TextEditor(text: Binding(get: { library.schemaDraft ?? "" }, set: { library.schemaDraft = $0 }))
                     .font(.body.monospaced()).fieldBox(palette).disabled(library.busy)
                 HStack {
@@ -272,21 +310,23 @@ struct WikiScreen: View {
                     Button("Save schema") { library.saveSchema() }.primaryButton(palette)
                 }.disabled(library.busy)
             } else {
-                if library.file == "Schema" {
-                    Button("Edit conventions") { library.editSchema() }.rowAction(palette)
-                }
                 ScrollView {
-                    WikiText(markdown: (library.file == "Index" ? library.state?.index :
-                                        library.file == "Schema" ? library.state?.schema : library.state?.log) ?? "",
-                             library: library, palette: palette)
+                    WikiText(markdown: library.contents(of: file), library: library, palette: palette)
+                    if file == .log && library.contents(of: file).trimmingCharacters(in: .whitespacesAndNewlines) == "# Activity" {
+                        Text("No entries yet. Saving a page or ingesting a source adds a dated entry here.")
+                            .frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(palette.muted)
+                    } else if file == .index && library.contents(of: file).trimmingCharacters(in: .whitespacesAndNewlines) == "# Index" {
+                        Text("Choose New page or Ingest source… to add your first page to the index.")
+                            .frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(palette.muted)
+                    }
                 }
             }
-        }.padding(20)
+        }.padding(20).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 
 /// Only wiki links become actions. Other Markdown links, raw HTML and remote images stay inert.
-private struct WikiText: View {
+struct WikiText: View {
     let markdown: String
     let library: WikiLibrary
     let palette: Palette

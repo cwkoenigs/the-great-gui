@@ -230,17 +230,25 @@ The native preview keeps project edits in memory. The guided terminal uses a pri
 temporary folder to pass edits to ds-next for the current session. File editing requires
 a local ds-next with `new --json --save-template` support.
 
-### Keep an offline wiki
+### Keep a local wiki
 
 Choose **Wiki** at the top of **Library** in the sidebar, or use **Commands → Open Wiki**. Create a page, type Markdown, and press **Save page** (⌘S).
+The page list opens `index.md`, `log.md`, and `SCHEMA.md` directly. **Open wiki folder** opens the vault in Finder.
 Use **Search wiki** in the toolbar to find titles and text. Click a `[[page title]]` to read it or create a missing
 page. `[[page title|display text]]` gives a link a shorter label. Each page lists its backlinks. **Graph** shows how the pages connect. Click a title to open it.
 
-1. In **Sources**, import a local document, PDF with selectable text, data file, or image. For an illustrated Markdown document, **Import image attachment** stores each image in `raw/assets/`. Reference it with `![caption](assets/name.png)`. The reader extracts text and image labels on this Mac.
-2. Choose **Review takeaways**. Enter questions or guidance and choose **Discuss feedback** as often as needed. **File into wiki** creates the source page, reconciles affected entities and concepts with earlier evidence, and revises the overview. You can follow source citations back to the immutable originals. Handwritten text outside the managed synthesis stays in the page.
+Choose **Assistant** in the Wiki header to open a resizable pane beside your page.
+
+- **Codex** and **Cortex** each open the installed CLI when you choose **Start**. Type directly into its terminal to read or edit wiki files using your usual account and approval settings. The CLI starts in the vault with a guide pointing to `SCHEMA.md`. **Copy page** lets you paste the current Markdown into its prompt, including an unsaved draft or a mounted project page.
+- **Apple on-device** opens a typed conversation using Apple Intelligence on this Mac. Ask about the current page or your draft, follow up on recent replies, or choose **Save reply as page** to review the Markdown before filing it. Apple Intelligence must be enabled and its model ready.
+
+Hiding the pane, changing assistants, or visiting another screen keeps each session available while Great GUI is running. **End session** stops the selected CLI. **New chat** clears the Apple conversation.
+
+1. Choose **Ingest source…** in the Wiki header and pick a document, PDF with selectable text, data file, or image. **Sources** shows the original in `raw/`. For an illustrated Markdown document, **Import image attachment** stores each image in `raw/assets/`. Reference it with `![caption](assets/name.png)`. The reader extracts text and image labels on this Mac.
+2. Choose **Review takeaways**. Enter questions or guidance and choose **Discuss feedback** as often as needed. **Ingest into wiki** creates the source page, reconciles affected entities and concepts with earlier evidence, revises the overview, and appends a dated entry to `log.md`. You can follow source citations back to the immutable originals. Handwritten text outside the managed synthesis stays in the page.
 3. In **Ask**, enter a question and choose Markdown, comparison table, slide deck, chart, or canvas. The model reads the categorized index, opens the selected pages, and cites its evidence. Charts use quoted measurements, and slide decks are Marp Markdown. **Save answer as page** files the result for later questions.
 4. In **Review**, choose **Review wiki** to check broken links, orphans, missing cross-references, contradictions, superseded claims, missing concept pages, and gaps worth investigating. The model suggests follow-up questions and sources. You can cancel a long review.
-5. **Wiki files** shows the categorized index, chronological activity, editable conventions, and saved revisions. In **Schema**, edit the conventions or ask the on-device model to suggest wording, then save the draft. **Revisions → Save local revision** records the raw files, schema and wiki in a local Git repository at `.history.git`. Ordinary Git tools can read its history, including `git --git-dir=.history.git log` from the vault.
+5. Select **SCHEMA.md** in the page list to edit the conventions or ask the on-device model to suggest wording, then save the draft. **Revisions → Save local revision** records the raw files, schema and wiki in a local Git repository at `.history.git`. Ordinary Git tools can read its history, including `git --git-dir=.history.git log` from the vault.
 
 The workflow follows [Karpathy’s LLM Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f).
 
@@ -260,9 +268,9 @@ tools require the matching wiki-aware version of `ds-next`. To use a different l
 set `GREAT_GUI_WIKI_ROOT`. Set `DS_WIKI_IMPORT` before first use to import a specific library.
 
 The wiki uses native rendering and local file reads. Remote images and URLs stay inert.
-Editing, search, backlinks and link checks work without a language model. Synthesis, questions
-and content review use Apple’s on-device model when it is available. The wiki has no cloud provider,
-automatic sync or download step. Other Great GUI screens retain their existing network behavior.
+Editing, search, backlinks and link checks work without a language model. Sources, Ask, Review
+and Apple on-device chat run locally. A CLI you start can send prompts and files it reads to its
+configured provider. Opening the Wiki or selecting a page does not start a CLI.
 
 With the on-device model ready, run `scripts/test-wiki-offline.sh` to replay ingest, query,
 filing and lint with network access denied. The native window replay uses a disposable vault

@@ -50,7 +50,7 @@ struct GreatGUIApp: App {
                 Button("Open Wiki") { model.destination = .wiki }
                 if model.destination == .wiki {
                     Button("New Page") { model.wiki.startNew() }.keyboardShortcut("n")
-                        .disabled(model.wiki.editing || model.wiki.busy)
+                        .disabled(model.wiki.hasDraft || model.wiki.busy)
                 } else {
                     Button("New Command…") { model.openNewCommand() }.keyboardShortcut("n")
                 }

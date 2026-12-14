@@ -4,10 +4,26 @@ import Observation
 @Observable @MainActor
 final class WikiLibrary {
     enum Tab: String, CaseIterable, Identifiable {
-        case pages = "Pages", sources = "Sources", graph = "Graph", ask = "Ask", review = "Review", files = "Wiki files"
+        case pages = "Pages", sources = "Sources", graph = "Graph", ask = "Ask", review = "Review", revisions = "Revisions"
         var id: Self { self }
     }
+    enum File: String, CaseIterable, Identifiable {
+        case index = "index.md", log = "log.md", schema = "SCHEMA.md"
+        var id: Self { self }
+        var path: String { self == .schema ? rawValue : "wiki/" + rawValue }
+        static func linked(_ target: String) -> Self? {
+            allCases.first { file in
+                file.rawValue.caseInsensitiveCompare(target) == .orderedSame
+                    || file.path.caseInsensitiveCompare(target) == .orderedSame
+                    || (file != .schema && file.rawValue.caseInsensitiveCompare(target + ".md") == .orderedSame)
+            }
+        }
+    }
+    private enum Item {
+        case page(String), file(File)
+    }
     let vault: WikiVault
+    let assistant = WikiConversation()
     var tab = Tab.pages
     private(set) var state: WikiSnapshot?
     var readProject: ((String?) async throws -> [WikiPage])?
@@ -15,7 +31,16 @@ final class WikiLibrary {
     private(set) var mountedProject: String?
     private(set) var showingProjectLibrary = false
     var search = ""
-    private(set) var selection: String?
+    private var item: Item?
+    private var diskIndex = ""
+    var selection: String? {
+        if case .page(let title) = item { return title }
+        return nil
+    }
+    var selectedFile: File? {
+        if case .file(let file) = item { return file }
+        return nil
+    }
     var editing = false
     var newPage = false
     var title = ""
@@ -35,31 +60,57 @@ final class WikiLibrary {
     var status = ""
     var error = ""
     var busy = false
-    var file = "Index"
     var revisionMessage = ""
     private(set) var revisions = ""
     var schemaRequest = ""
     var schemaDraft: String?
+    var hasDraft: Bool { editing || schemaDraft != nil }
     private var schemaBase: String?
     var modelStatus: String? { WikiAssistant.unavailableReason }
 
     init(root: URL) { vault = WikiVault(root: root) }
     var selectedPage: WikiPage? { selection.flatMap { state?.page($0) } }
     var matches: [WikiPage] { state?.search(search) ?? [] }
+    var matchingFiles: [File] {
+        let text = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        return File.allCases.filter { text.isEmpty || $0.path.localizedCaseInsensitiveContains(text) }
+    }
+
+    func contents(of file: File) -> String {
+        switch file {
+        case .index: diskIndex
+        case .log: state?.log ?? ""
+        case .schema: state?.schema ?? ""
+        }
+    }
+
+    func openFile(_ file: File) {
+        guard !hasDraft else { return }
+        item = .file(file)
+        tab = .pages
+    }
+
+    func openSearchResult() {
+        if !search.isEmpty, let first = matchingFiles.first { openFile(first) }
+        else if let page = matches.first { open(page.title) }
+    }
 
     func reload() {
         do {
             var snapshot = try vault.load()
+            diskIndex = snapshot.index
             snapshot.pages += projectPages
             if !projectPages.isEmpty {
                 snapshot.index += "\n" + WikiCatalog.markdown(projectPages).components(separatedBy: "\n").dropFirst().joined(separator: "\n")
             }
             state = snapshot
-            if selectedPage == nil && !editing { selection = state?.pages.first?.title }
+            if selectedPage == nil && selectedFile == nil && !editing {
+                item = snapshot.pages.first.map { .page($0.title) } ?? .file(.index)
+            }
         } catch { self.error = error.localizedDescription }
     }
     func mountProject(_ name: String?, target: String? = nil) async {
-        guard !busy, !editing, let readProject else { return }
+        guard !busy, !hasDraft, let readProject else { return }
         await perform("Reading project wiki…") {
             let pages = try await readProject(name)
             let next = target ?? pages.first(where: {
@@ -70,7 +121,7 @@ final class WikiLibrary {
             showingProjectLibrary = true
             search = ""
             tab = .pages
-            selection = next
+            item = next.map(Item.page)
             reload()
             if let target, state?.page(target) == nil { throw WikiError("This project page is unavailable. Check its checkout in Repositories.") }
             status = pages.isEmpty ? "No project guidance is available yet." : ""
@@ -112,10 +163,12 @@ final class WikiLibrary {
         }
     }
     func open(_ page: String) {
-        guard !editing else { return }
+        guard !hasDraft else { return }
         if let existing = state?.page(page) {
-            selection = existing.title
+            item = .page(existing.title)
             tab = .pages
+        } else if let file = File.linked(page) {
+            openFile(file)
         } else if page.hasPrefix("Project / ") || page.hasPrefix("Guidance / ") {
             let parts = page.components(separatedBy: " / ")
             let project = parts.first == "Project" ? parts[1].removingPercentEncoding : nil
@@ -123,7 +176,7 @@ final class WikiLibrary {
         } else { startNew(page) }
     }
     func startNew(_ named: String = "", body: String = "") {
-        guard !editing, !busy, let state else { return }
+        guard !hasDraft, !busy, let state else { return }
         tab = .pages
         editBase = state
         draft = body
@@ -147,7 +200,7 @@ final class WikiLibrary {
             let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !newPage || base.page(name) == nil else { throw WikiError("A page with this title already exists.") }
             try vault.commit([WikiPage(title: name, body: draft)], basedOn: base, operation: newPage ? "create" : "edit", detail: name)
-            selection = name
+            item = .page(name)
             editing = false
             editBase = nil
             search = ""

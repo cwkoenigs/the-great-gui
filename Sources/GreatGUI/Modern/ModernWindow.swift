@@ -22,7 +22,7 @@ struct ModernWindow: View {
         .searchable(text: model.destination == .wiki ? wikiSearch : $model.filter, placement: .toolbar,
                     prompt: model.destination == .wiki ? "Search wiki" : "Filter commands")
         .onSubmit(of: .search) {
-            if model.destination == .wiki, let first = model.wiki.matches.first { model.wiki.open(first.title) }
+            if model.destination == .wiki { model.wiki.openSearchResult() }
             else { model.runSelected() }
         }
         .sheet(isPresented: newCommandOpen) { NewCommandSheet() }
@@ -51,7 +51,7 @@ struct ModernWindow: View {
     private var wikiSearch: Binding<String> {
         Binding(get: { model.wiki.search }, set: { text in
             model.wiki.search = text
-            if !text.isEmpty && !model.wiki.editing { model.wiki.tab = .pages }
+            if !text.isEmpty && !model.wiki.hasDraft { model.wiki.tab = .pages }
         })
     }
 

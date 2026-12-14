@@ -260,6 +260,20 @@ struct WikiVault {
         }
     }
 
+    func prepareAgentDirectory() throws {
+        try locked {
+            let guide = root.appendingPathComponent("AGENTS.md")
+            if try exists(guide) { try checkEntry(guide, directory: false); return }
+            let instructions = """
+            Read SCHEMA.md for this wiki's conventions and wiki/index.md to find pages.
+            Keep original sources in raw/ intact. Discuss changes with the reader, preserve citations
+            and handwritten text, and record filed changes in wiki/log.md. The app refreshes the index
+            from Markdown filenames and page summaries. Keep personal pages in wiki/.
+            """
+            try Data(instructions.utf8).write(to: guide, options: .withoutOverwriting)
+        }
+    }
+
     struct Change: Codable {
         let title: String
         let before: String?

@@ -15,6 +15,7 @@ struct TerminalPane: NSViewRepresentable {
         case capture(ScratchSession)
         case shell
         case helper
+        case wikiCLI(DocsChat.Provider, root: URL)
 
         var scratch: ScratchSession? {
             if case .capture(let scratch) = self { return scratch }
@@ -30,6 +31,9 @@ struct TerminalPane: NSViewRepresentable {
             // SwiftTerm treats chdir as best effort. env -C also checks it in the child before exec.
             case .shell: (run.cwd.map { ["-C", $0] } ?? []) + [shell, "-li"]
             case .helper: ["-lic", "exec codex --no-alt-screen"]
+            case let .wikiCLI(provider, root):
+                // Login startup can change directory. Check the vault again immediately before exec.
+                ["-lic", "exec /usr/bin/env -C " + Registry.shellQuote(root.path) + " " + provider.rawValue]
             }
         }
 
@@ -58,7 +62,7 @@ struct TerminalPane: NSViewRepresentable {
         Self.apply(theme, to: view)
         var env: [String: String]
         switch mode {
-        case .capture, .shell, .helper: env = DocsBuild.toolEnvironment()
+        case .capture, .shell, .helper, .wikiCLI: env = DocsBuild.toolEnvironment()
         default: env = ProcessInfo.processInfo.environment
         }
         env.merge(run.env) { _, new in new }
