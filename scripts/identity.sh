@@ -1,6 +1,6 @@
 #!/bin/sh
 # A signing identity for this Mac, so the Keychain sees the same app after every rebuild and asks once per
-# secret instead of after every update (DECISIONS local-035, README › Signing).
+# secret instead of after every update (decision local-035, README › Signing).
 #
 # It is a self-signed certificate made here, on this Mac, and kept in the login keychain. Nothing comes
 # from Apple and nothing is sent anywhere: no Apple ID, no account, no email address.

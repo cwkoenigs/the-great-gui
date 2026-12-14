@@ -7,7 +7,7 @@
 #
 #   git clone ADDRESS ~/Developer/the-great-gui && ~/Developer/the-great-gui/scripts/install.sh
 #
-# ADDRESS is wherever you were told to get it: this script names no git host (DECISIONS local-034).
+# ADDRESS is wherever you were told to get it: this script names no git host (decision local-034).
 #
 #   GREAT_GUI_HOME   where the checkout lives when this script is not run from one (~/Developer/the-great-gui)
 #   GREAT_GUI_REPO   the address to clone when this script is not run from a checkout and none is there yet;

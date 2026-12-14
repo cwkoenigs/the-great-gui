@@ -184,7 +184,7 @@ final class AppModel {
     /// The team command the open form is a copy of; nil for a new command or an edit.
     private(set) var copyOf: String?
     /// That team command's schedule: a suggestion the form offers as a switch that starts off
-    /// (DECISIONS local-037). Copying never arms a schedule by itself.
+    /// (decision local-037). Copying never arms a schedule by itself.
     private(set) var suggestedSchedule: Schedule?
     /// The secret names in the Keychain when the form opened (attributes only), for its Insert secret menu.
     private(set) var formSecretNames: [String] = []
@@ -500,7 +500,7 @@ final class AppModel {
     }
 
     /// Secrets into the environment, then the process. Any secret value is also what the output redacts.
-    /// The Keychain is read off the main thread (DECISIONS local-035): macOS may put up a dialog and wait
+    /// The Keychain is read off the main thread (decision local-035): macOS may put up a dialog and wait
     /// for the person, and the window must stay live while it does.
     private func launch(_ c: Command, _ resolved: Resolved) {
         guard !resolved.secretNames.isEmpty else {

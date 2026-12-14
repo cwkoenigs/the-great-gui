@@ -4,7 +4,7 @@ import TerminalDesign
 
 /// The window: a sidebar of groups and the library, and beside it either the commands with the selected
 /// one's detail, or one full-width screen (Tools, Secrets, History). Everything it draws takes its shape
-/// and colour from `Palette` through `Kit.swift` (DECISIONS local-036); the system keeps the window frame,
+/// and colour from `Palette` through `Kit.swift` (decision local-036); the system keeps the window frame,
 /// the sidebar's material and the search field.
 struct ModernWindow: View {
     @Environment(AppModel.self) private var model
@@ -79,7 +79,7 @@ struct ModernWindow: View {
 
 extension Palette {
     /// Where Settings keeps the appearance, and what a Mac starts with until one is chosen: dark
-    /// (DECISIONS local-040).
+    /// (decision local-040).
     static let appearanceKey = "appearance"
     static let defaultAppearance = "dark"
 

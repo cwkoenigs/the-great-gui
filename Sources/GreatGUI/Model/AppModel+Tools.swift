@@ -1,7 +1,7 @@
 import Foundation
 import Registry
 
-/// The tools the registry lists (DECISIONS local-028): what this Mac has of each, and the runs that install
+/// The tools the registry lists (decision local-028): what this Mac has of each, and the runs that install
 /// or update them. A look asks the package managers and PATH; nothing is installed until a button is pressed.
 extension AppModel {
     static let toolsRunName = "tools"

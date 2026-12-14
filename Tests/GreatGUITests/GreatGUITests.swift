@@ -790,7 +790,7 @@ final class GreatGUITests: XCTestCase {
                       userInfo: [NSLocalizedDescriptionKey: "Timed out waiting for the shell"])
     }
 
-    // MARK: a copy of a team command (DECISIONS local-037)
+    // MARK: a copy of a team command (decision local-037)
 
     func testACopyOfATeamCommandDoesNotCarryItsSchedule() throws {
         let m = try model("", team: """
@@ -910,7 +910,7 @@ final class GreatGUITests: XCTestCase {
         m.terminate()
     }
 
-    // MARK: --capture (DECISIONS local-038)
+    // MARK: --capture (decision local-038)
 
     func testCaptureKeepsTheNewestBytesAndStartsAtALine() {
         let c = CLI.Capture()

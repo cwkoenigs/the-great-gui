@@ -3,7 +3,7 @@ import SwiftUI
 
 /// One face in the terminal: JetBrains Mono 12.5/19 when the Mac has it installed, else the system
 /// monospace (SF Mono), which draws every glyph the design uses. The font is installed per machine,
-/// not bundled (DECISIONS local-003).
+/// not bundled (decision local-003).
 public enum TermFont {
     public static let size = CGFloat(Tokens.Typeface.monoSize)
     /// Every terminal row is exactly this tall.

@@ -28,7 +28,7 @@ enum CLI {
     /// on stdout, for an agent to parse.
     nonisolated(unsafe) static var json = false
     /// Set by `--capture`: what the command printed, masked, stdout and stderr in the order they arrived.
-    /// The newest `limit` bytes are kept (DECISIONS local-038).
+    /// The newest `limit` bytes are kept (decision local-038).
     final class Capture: @unchecked Sendable {
         static let limit = 64 * 1024
         private let lock = NSLock()

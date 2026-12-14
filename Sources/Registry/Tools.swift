@@ -1,7 +1,7 @@
 import Foundation
 
 /// One `[[tool]]` entry: a program this Mac should have, and how it is installed and kept current. The
-/// person's own file and the team's both carry them (DECISIONS local-028). Nothing here installs anything:
+/// person's own file and the team's both carry them (decision local-028). Nothing here installs anything:
 /// the registry says what and how, and a person or their agent asks for it.
 public struct Tool: Equatable, Sendable, Identifiable {
     /// How a tool is installed. The package managers derive their lines; `script` carries its own.

@@ -2,7 +2,7 @@ import Registry
 import SwiftUI
 import TerminalDesign
 
-// The window's own building blocks (DECISIONS local-036). Every shape, selection, field, tab, chip and
+// The window's own building blocks (decision local-036). Every shape, selection, field, tab, chip and
 // table row is drawn here from `Palette`, so a screen never reaches for the system's blue selection, a
 // glass effect or a grouped form: Paper and Ink is square, ink and teal throughout, ds-next rounded and steel.
 

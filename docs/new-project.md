@@ -475,11 +475,11 @@ A real interaction on this Mac:
 
 ## Decisions to record
 
-- ds-next `DECISIONS.md`:
+- ds-next `docs/adr/`:
   - the contract, its number, and that it only grows within a number;
   - that the `--json` path creates the destination exclusively;
   - that the result is the last line of stdout.
-- the-great-gui `DECISIONS.md`:
+- the-great-gui `docs/adr/`:
   - the window never writes project files, and ds-next builds every project;
   - no answer text is ever placed in a shell line.
 

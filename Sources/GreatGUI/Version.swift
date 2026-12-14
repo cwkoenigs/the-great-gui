@@ -1,7 +1,7 @@
 import Foundation
 
 /// The app's version. `string` is read by scripts/bundle.sh for the Info.plist; the commit is written there
-/// by the same script, so a build can say exactly what it was built from (DECISIONS local-034).
+/// by the same script, so a build can say exactly what it was built from (decision local-034).
 enum Version {
     static let string = "0.1.0"
 

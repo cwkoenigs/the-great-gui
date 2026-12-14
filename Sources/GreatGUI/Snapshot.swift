@@ -6,7 +6,7 @@ import SwiftUI
 import TerminalDesign
 
 /// `GreatGUI --snapshot DIR` draws the window's screens to PNG files and exits: the look, reviewable without
-/// a screen (DECISIONS local-033). Every screen is drawn from the example registry with made-up status,
+/// a screen (decision local-033). Every screen is drawn from the example registry with made-up status,
 /// never from your own registry, history or Keychain, and nothing is run or installed.
 @MainActor
 enum Snapshot {

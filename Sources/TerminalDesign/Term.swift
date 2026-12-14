@@ -5,7 +5,7 @@ import SwiftUI
 ///
 /// The measured width lives in a `@StateObject`, not `@State`: on the macOS 26 SDK `@State` is a macro
 /// whose plugin ships only with Xcode, and this package builds with the command-line tools alone
-/// (DECISIONS local-006).
+/// (decision local-006).
 public struct Term<Content: View>: View {
     private let theme: TermTheme
     private let fixedCols: Int?

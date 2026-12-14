@@ -1,8 +1,8 @@
 # Team tooling: to implement
 
-Status: **part 1 is built** (2026-11-11 and 12, `DECISIONS.md` local-027 and local-028): the shared registry
+Status: **part 1 is built** (2026-11-11 and 12, `docs/adr/` local-027 and local-028): the shared registry
 with commands, secret checklists, skills and tool installs. All of part 2 is not.
-`DECISIONS.md` local-022 points at this file.
+`docs/adr/` local-022 points at this file.
 
 ## What the-great-gui is for
 

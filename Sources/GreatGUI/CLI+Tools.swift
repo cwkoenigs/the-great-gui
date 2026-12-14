@@ -1,7 +1,7 @@
 import Foundation
 import Registry
 
-/// `great-gui tools …`: the programs the registry says this Mac should have (DECISIONS local-028). Looking
+/// `great-gui tools …`: the programs the registry says this Mac should have (decision local-028). Looking
 /// asks the package managers and PATH; install and update run only here, when asked, never by a sync.
 extension CLI {
     static let toolsUsage = "great-gui tools [--check] · tools install [NAME]… · tools update [NAME]… · tools add NAME --method METHOD · tools remove NAME · tools methods"

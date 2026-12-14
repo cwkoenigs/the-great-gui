@@ -1,6 +1,6 @@
-# The modern look · plan (built 2026-11-09; see DECISIONS local-013)
+# The modern look · plan (built 2026-11-09; see decision local-013)
 
-> 2026-11-13: the terminal look and its gallery were removed (DECISIONS local-032). This page is the record of how the native window came about; where it says "both looks", there is now one.
+> 2026-11-13: the terminal look and its gallery were removed (decision local-032). This page is the record of how the native window came about; where it says "both looks", there is now one.
 
 A second presentation of the same app, native to macOS 26/27, chosen in the Look menu and remembered.
 Nothing that acts changes: the model, the registry and its writer, the runner, the Keychain store,

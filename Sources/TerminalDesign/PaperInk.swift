@@ -7,7 +7,7 @@ public enum TermPalette: String, CaseIterable, Sendable {
 
     /// The UserDefaults key the choice is stored under (Settings › Look › Theme).
     public static let key = "palette"
-    /// The theme a Mac starts in until one is chosen in Settings: ds-next (DECISIONS local-040).
+    /// The theme a Mac starts in until one is chosen in Settings: ds-next (decision local-040).
     public static let fallback: TermPalette = .dsNext
     public static var current: TermPalette {
         TermPalette(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? fallback
@@ -29,7 +29,7 @@ public enum TermPalette: String, CaseIterable, Sendable {
 }
 
 /// The Paper and Ink theme's colours on the terminal design's roles. Each value names the role it has in
-/// the theme's own stylesheet; a change there is copied here by hand (DECISIONS local-026). The theme is a
+/// the theme's own stylesheet; a change there is copied here by hand (decision local-026). The theme is a
 /// light one: paper ground, white surfaces, ink text. Its dark set is the theme's "dark section" (ink
 /// ground, berry-soft accents). It has no outcome colours, so ok / warn / err are ds-next's.
 public enum PaperInkTokens {

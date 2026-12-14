@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import TerminalDesign
 
-/// the-great-gui: the command window and Settings (⌘,). One look (DECISIONS local-032).
+/// the-great-gui: the command window and Settings (⌘,). One look (decision local-032).
 @main
 struct GreatGUIApp: App {
     @AppStorage(TermPalette.key) private var paletteRaw = TermPalette.fallback.rawValue

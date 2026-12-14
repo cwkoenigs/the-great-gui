@@ -226,7 +226,7 @@ Read by a sub-agent with file and line for each; the rows marked ✔ I checked a
 | add-command SKILL.md:68 | the clear flags | `--clear-env-file` is missing |
 | Help | `update-check` | takes an optional checkout path |
 | `commands.example.toml:87`, `TeamSync.swift:212`, `MainView.swift:630` | "method is brew, cask, uv or script" | ✔ nine methods (I saw the line in the file `team init` wrote) |
-| DECISIONS local-022, -023, -025, -028, -009 | "Nothing is built", "one palette", "no form for adding a tool" | each was overtaken by a later entry and its status not changed |
+| decision local-022, -023, -025, -028, -009 | "Nothing is built", "one palette", "no form for adding a tool" | each was overtaken by a later entry and its status not changed |
 
 **True**, the ones that matter: every command line in all three skills exists as written (✔ I ran nearly all of them); `--json` on every command but `path`, `version`, `help`; `Registry.parse` is strict; a Keychain value is read in one function, reached only from `RunEnvironment.build` and `FileSecrets`; no network or sync code touches a secret; a team schedule is stripped on load; no git host is named in `Sources`; the nine methods; the schedule phrases; the six file states.
 

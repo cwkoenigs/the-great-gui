@@ -3,7 +3,7 @@
 #   CONFIG=debug|release (release)  BUNDLE_ID (com.cwkoenigs.the-great-gui)  SIGN_IDENTITY (- = ad-hoc)
 # Keychain ties access to the identifier plus the signing certificate: with ad-hoc signing every rebuild is
 # a new app to Keychain and it asks again. A self-signed code-signing certificate made once in Keychain
-# Access, passed as SIGN_IDENTITY, keeps the identity stable (DECISIONS local-004).
+# Access, passed as SIGN_IDENTITY, keeps the identity stable (decision local-004).
 set -e
 cd "$(dirname "$0")/.."
 CONFIG="${CONFIG:-release}"

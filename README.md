@@ -11,7 +11,7 @@ Owner: ckoenigs · status: **one look**. The window lists your commands from `co
 one with its output streaming, runs an interactive one in an embedded terminal, feeds Keychain secrets into
 a command's environment, and asks for Touch ID before a gated command. It is a native macOS 26/27 window
 in the ds-next theme (dark, the one it starts in) or Paper and Ink; the terminal look and its gallery were removed on 2026-11-13
-(DECISIONS local-032). Open items: `DECISIONS.md`. To implement next: team tooling, a shared registry and registered installs (`docs/team-tooling.md`).
+(decision local-032). Decisions: `docs/adr/`. To implement next: team tooling, a shared registry and registered installs (`docs/team-tooling.md`).
 
 ## Install
 
@@ -142,7 +142,7 @@ for Run, Edit and Delete (⌘⌫, asked first); drag rows to reorder them. Tools
 tables across the window, each with a "?" that holds the how-to. Settings (⌘,) holds the theme, the
 appearance, the team's repository, updates and where things are.
 
-One visual language (DECISIONS local-036): everything the app draws takes its shape and colour from the
+One visual language (decision local-036): everything the app draws takes its shape and colour from the
 theme, through `Sources/GreatGUI/Modern/Kit.swift` and `Palette.swift`. ds-next, dark, is what a Mac
 starts in: rounded and steel. Paper and Ink is square, ink and teal, with Georgia headings and small-caps
 labels. The dog and the cat sit at the foot of the sidebar in both, and open About. The system keeps the

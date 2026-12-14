@@ -1,6 +1,6 @@
 // swift-tools-version: 6.2
 // the-great-gui: a native Mac manager for your terminal commands, drawn with the ds-next terminal design system.
-// Builds with the command-line tools alone (`swift build`; no `@State`, DECISIONS local-006); Xcode opens this file too.
+// Builds with the command-line tools alone (`swift build`; no `@State`, decision local-006); Xcode opens this file too.
 import PackageDescription
 
 let package = Package(
@@ -43,6 +43,6 @@ let package = Package(
         // The app's model and command line (added 2026-11-13: until then this target had no tests).
         .testTarget(name: "GreatGUITests", dependencies: ["GreatGUI", "Registry", "Scheduler", "Secrets"]),
     ],
-    // Language mode 5 for now: strict concurrency is a review item (DECISIONS local-005), not a scaffold blocker.
+    // Language mode 5 for now: strict concurrency is a review item (decision local-005), not a scaffold blocker.
     swiftLanguageModes: [.v5]
 )
